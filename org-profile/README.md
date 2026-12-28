@@ -48,9 +48,10 @@ tracking pixels.
 - [Application repository](https://github.com/OpenEmployee-App/OpenEmployee)
 - [Product website](https://openemployee.app)
 - [Security policy](https://github.com/OpenEmployee-App/OpenEmployee/blob/main/SECURITY.md)
-- [Community license](https://github.com/OpenEmployee-App/OpenEmployee/blob/main/LICENSE)
+- [License and Enterprise terms](https://github.com/OpenEmployee-App/OpenEmployee/blob/main/LICENSE)
 - [Contribution guide](https://github.com/OpenEmployee-App/OpenEmployee/blob/main/CONTRIBUTING.md)
 
-The application repository is published from a reviewed Community export. Check
-its release notes and verification records before treating a build as an
-official production release.
+The application repository contains the integrated source distribution. The
+Enterprise code path is visible and activates with a valid license; check its
+release notes and verification records before treating a build as an official
+production release.
