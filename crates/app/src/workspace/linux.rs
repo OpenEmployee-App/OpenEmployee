@@ -17,8 +17,6 @@ pub struct Image {
     disk_root: PathBuf,
     memory_mib: u32,
     vcpus: u32,
-    #[serde(default = "default_qemu_user")]
-    qemu_user: String,
 }
 
 #[derive(Deserialize)]
@@ -34,10 +32,6 @@ impl Image {
         ensure!(
             (256..=65_536).contains(&image.memory_mib) && (1..=64).contains(&image.vcpus),
             "invalid Linux workspace memory or CPU limit"
-        );
-        ensure!(
-            valid_qemu_user(&image.qemu_user),
-            "invalid Linux workspace QEMU user"
         );
         image.base_image = image
             .base_image
@@ -62,7 +56,6 @@ impl Image {
     pub async fn define(&self, seat: Uuid) -> anyhow::Result<()> {
         let name = domain_name(seat);
         let disk = self.disk_root.join(format!("{name}.qcow2"));
-        grant_qemu_traverse(&self.disk_root, &self.qemu_user).await?;
         let base = info(&self.base_image).await?;
         ensure!(
             base.format == "qcow2" && base.backing_file.is_none(),
@@ -87,7 +80,6 @@ impl Image {
                 // qemu-img inherits the service umask. Publish the seat's
                 // writable disk only after removing group and world access.
                 fs::set_permissions(&stage, std::fs::Permissions::from_mode(0o600)).await?;
-                grant_qemu_access(&stage, &self.qemu_user).await?;
                 fs::File::open(&stage).await?.sync_all().await?;
                 match fs::hard_link(&stage, &disk).await {
                     Ok(()) => (),
@@ -111,9 +103,6 @@ impl Image {
                 && existing.backing_file.as_deref() == Some(&self.base_image),
             "workspace disk does not use the configured base image"
         );
-        // Repair access on disks created by an older controller or after a
-        // host ACL reset before asking libvirt to open the domain.
-        grant_qemu_access(&disk, &self.qemu_user).await?;
         let xml = domain_xml(&name, &disk, self.memory_mib, self.vcpus)?;
         let staged = self
             .disk_root
@@ -132,51 +121,6 @@ impl Image {
         define?;
         Ok(())
     }
-}
-
-fn default_qemu_user() -> String {
-    "libvirt-qemu".to_owned()
-}
-
-fn valid_qemu_user(user: &str) -> bool {
-    !user.is_empty()
-        && user
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
-}
-
-async fn grant_qemu_access(path: &Path, user: &str) -> anyhow::Result<()> {
-    let entry = format!("u:{user}:rw");
-    let output = Command::new("setfacl")
-        .args(["-m", entry.as_str()])
-        .arg(path)
-        .stdin(Stdio::null())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .output();
-    let output = tokio::time::timeout(Duration::from_secs(10), output).await??;
-    ensure!(
-        output.status.success(),
-        "setfacl could not grant {user} access to the workspace disk"
-    );
-    Ok(())
-}
-
-async fn grant_qemu_traverse(path: &Path, user: &str) -> anyhow::Result<()> {
-    let entry = format!("u:{user}:--x");
-    let output = Command::new("setfacl")
-        .args(["-m", entry.as_str()])
-        .arg(path)
-        .stdin(Stdio::null())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .output();
-    let output = tokio::time::timeout(Duration::from_secs(10), output).await??;
-    ensure!(
-        output.status.success(),
-        "setfacl could not grant {user} traversal of the workspace disk directory"
-    );
-    Ok(())
 }
 
 pub fn domain_name(seat: Uuid) -> String {
@@ -269,14 +213,5 @@ mod tests {
         for external_device in ["<interface", "<graphics", "<filesystem", "<hostdev"] {
             assert!(!xml.contains(external_device), "{external_device}");
         }
-    }
-
-    #[test]
-    fn qemu_user_accepts_only_a_local_account_name() {
-        assert!(valid_qemu_user("libvirt-qemu"));
-        assert!(valid_qemu_user("qemu_1"));
-        assert!(!valid_qemu_user(""));
-        assert!(!valid_qemu_user("libvirt qemu"));
-        assert!(!valid_qemu_user("/usr/bin/qemu"));
     }
 }

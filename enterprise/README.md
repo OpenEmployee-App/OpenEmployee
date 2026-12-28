@@ -1,6 +1,6 @@
 # Official OpenEmployee build
 
-Enterprise is a separate workspace. The Core workspace does not resolve or
+Enterprise is a separate workspace. The Community workspace does not resolve or
 compile it. An official installation uses this binary for the same Core
 commands, with Enterprise routes enabled by an offline entitlement.
 
@@ -90,10 +90,9 @@ If audit storage fails, the web request cannot change the license. An
 authorized operator can still use the local CLI to recover the installation.
 Renewal does not resume paused employees or clear a restore review.
 
-Release qualification includes installed upgrades, expiry, renewal, local
-recovery and audit delivery with disposable packages and a test-only verifier.
-Customer-facing release evidence is maintained with the signed distribution,
-not in this source tree.
+The [private recovery rehearsal](../docs/offline-v15-enterprise-recovery.md)
+checks installed upgrades, expiry, renewal, local recovery and audit
+delivery with disposable packages and a test-only verifier.
 
 ## Production seat coverage
 

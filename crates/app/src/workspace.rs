@@ -148,39 +148,14 @@ async fn libvirt_transition(
         (VmAction::Start, "running") | (VmAction::Stop, "shut off") => Ok(true),
         (VmAction::Start, "shut off") => {
             command(&["start", &name]).await?;
-            wait_for_libvirt_state(&name, "running", &command).await
+            Ok(command(&["domstate", &name]).await?.trim() == "running")
         }
         (VmAction::Stop, "running" | "paused" | "blocked") => {
             command(&["shutdown", &name]).await?;
-            wait_for_libvirt_state(&name, "shut off", &command).await
+            Ok(command(&["domstate", &name]).await?.trim() == "shut off")
         }
         _ => Ok(false),
     }
-}
-
-async fn wait_for_libvirt_state(
-    name: &str,
-    expected: &str,
-    command: &impl AsyncFn(&[&str]) -> anyhow::Result<String>,
-) -> anyhow::Result<bool> {
-    let mut settled = 0_u8;
-    for attempt in 0..40 {
-        if command(&["domstate", name])
-            .await
-            .is_ok_and(|state| state.trim() == expected)
-        {
-            settled += 1;
-            if settled >= 3 {
-                return Ok(true);
-            }
-        } else {
-            settled = 0;
-        }
-        if attempt < 39 {
-            tokio::time::sleep(Duration::from_millis(250)).await;
-        }
-    }
-    Ok(false)
 }
 
 async fn virsh(args: &[&str]) -> anyhow::Result<String> {

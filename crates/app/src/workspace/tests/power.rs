@@ -1,44 +1,7 @@
 use super::*;
 use openemployee_store::Step;
 use serde_json::json;
-use std::{
-    collections::BTreeSet,
-    sync::{Arc, Mutex},
-};
-
-#[tokio::test]
-async fn libvirt_start_waits_for_a_settled_running_domain() {
-    let seat_id = uuid::Uuid::new_v4();
-    let polls = Arc::new(Mutex::new(0_u8));
-    let transition = WorkspaceTransition {
-        seat_id,
-        generation: 1,
-        action: VmAction::Start,
-        windows_target: None,
-        simulation_disk: None,
-    };
-    let result = libvirt_transition(&transition, None, {
-        let polls = Arc::clone(&polls);
-        async move |args: &[&str]| match args[0] {
-            "domstate" => {
-                let mut polls = polls.lock().unwrap();
-                *polls += 1;
-                Ok(if *polls < 3 {
-                    "shut off\n"
-                } else {
-                    "running\n"
-                }
-                .into())
-            }
-            "start" => Ok(String::new()),
-            _ => panic!("unexpected libvirt operation"),
-        }
-    })
-    .await
-    .unwrap();
-    assert!(result);
-    assert_eq!(*polls.lock().unwrap(), 5);
-}
+use std::{collections::BTreeSet, sync::Mutex};
 
 // Stub only the command replies. The libvirt branch still decides whether
 // to start, observe or shut down the requested domain.

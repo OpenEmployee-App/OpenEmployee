@@ -786,19 +786,14 @@ Run the workspace controller on a dedicated x86-64 KVM host with libvirt,
   "base_image": "/images/workspace-base.qcow2",
   "disk_root": "/workspaces/disks",
   "memory_mib": 2048,
-  "vcpus": 2,
-  "qemu_user": "libvirt-qemu"
+  "vcpus": 2
 }
 ```
 
 Use a read-only standalone qcow2 Linux image with a bootable guest. Give the
 operator and libvirt account appropriate access to the dedicated image and
-disk paths. The controller grants the configured QEMU account read/write access
-to each managed overlay with `setfacl`; install `acl`, or configure an
-equivalent host policy before starting the controller. Keep the QEMU account
-name local and use only letters, digits, `-`, `_` or `.`. The controller
-creates a named overlay on first wake and never overwrites an existing disk.
-It defines no default guest network, graphics
+disk paths. The controller creates a named overlay on first wake and never
+overwrites an existing disk. It defines no default guest network, graphics
 listener, host device, or shared directory. Images and overlays stay outside
 Git. The controller powers compute down at idle or under capacity pressure,
 keeping the disk in place. Hardware boot, guest execution, and isolation
