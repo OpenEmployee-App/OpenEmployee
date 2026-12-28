@@ -73,7 +73,7 @@ run does not claim production connector, model or VM qualification.
 
 ## Release assets
 
-The [v0.1.1 release](https://github.com/OpenEmployee-App/OpenEmployee/releases/tag/v0.1.1)
+The [v0.1.2 release](https://github.com/OpenEmployee-App/OpenEmployee/releases/tag/v0.1.2)
 includes the Linux runtime and a signed Enterprise Linux runtime. Both use the
 same integrated source distribution; Enterprise capabilities activate only
 after importing a valid signed license. Verify the matching `.sha256`, detached
