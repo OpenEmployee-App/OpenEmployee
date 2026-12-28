@@ -108,12 +108,15 @@ Read [SECURITY.md](SECURITY.md) before connecting company data. Credentials stay
 outside worker sandboxes, upstream permissions are inherited, and consequential
 effects require approval or published authority.
 
-The Community build is licensed under the
+The public source components are licensed under the
 [Functional Source License 1.1, MIT Future License (FSL-1.1-MIT)](LICENSE).
 Each version becomes available under MIT two years after its first FSL release.
 Developer libraries, schemas and examples marked MIT use [LICENSE-MIT](LICENSE-MIT)
-immediately. Commercial terms and the separately licensed Enterprise build are
-described on the [product website](https://openemployee.app/enterprise).
+immediately. The official OpenEmployee installation includes the Enterprise
+code path; a valid Enterprise license activates its paid functionality. The
+public repository contains the FSL/MIT source components and excludes the
+proprietary Enterprise source. Commercial terms are described on the
+[product website](https://openemployee.app/enterprise).
 
 ## Project status
 
