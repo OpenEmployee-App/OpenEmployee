@@ -71,6 +71,14 @@ See [the core quickstart](docs/core-quickstart.md) for installation, local API
 use and deployment paths. The demo is intentionally deterministic; a fixture
 run does not claim production connector, model or VM qualification.
 
+## Release assets
+
+The [v0.1.1 release](https://github.com/OpenEmployee-App/OpenEmployee/releases/tag/v0.1.1)
+includes the Linux runtime and a signed Enterprise Linux runtime. Both use the
+same integrated source distribution; Enterprise capabilities activate only
+after importing a valid signed license. Verify the matching `.sha256`, detached
+`.sig` and provenance files before installing an Enterprise asset.
+
 ## Build around your company
 
 1. **Connect knowledge.** Bind permission-aware sources and choose what the seat
