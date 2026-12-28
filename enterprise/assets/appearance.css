@@ -1,0 +1,44 @@
+.masthead { gap:12px; justify-content:space-between; }
+.brand { display:grid; grid-template-columns:auto minmax(0,1fr); gap:2px 10px; overflow-wrap:anywhere; min-width:0; }
+.brand :is(.emblem,.company-mark) {
+  grid-column:1; grid-row:1 / span 2; display:grid; place-items:center; width:36px; height:36px;
+  border-radius:8px; object-fit:contain; color:var(--punch); background:var(--deep);
+}
+.brand .company-mark { background:transparent; }
+.brand .attribution { grid-column:2; font-size:12px; font-weight:480; letter-spacing:normal; }
+.company-help { flex:none; color:var(--deep); text-underline-offset:3px; font-size:14px; font-weight:600; }
+.company-notice {
+  color:var(--punch); background:var(--deep); padding:11px 13px; border-radius:8px;
+  font-size:13px; line-height:1.48; overflow-wrap:anywhere;
+}
+/* Company text has variable height. Let it push the form down, including at phone widths. */
+body.signed-out { position:relative; min-height:100svh; display:flex; flex-direction:column; }
+.signed-out #rail { position:static; padding-bottom:0; }
+.signed-out #rail .company-notice { max-height:none; }
+.signed-out #main { width:50%; display:flex; flex:1; flex-direction:column; }
+.signed-out .signin-layout { display:flex; flex:1; flex-direction:column; min-height:0; }
+.signed-out .opening { padding:clamp(24px,4vw,56px) 0 64px; min-width:0; }
+.opening h1,.opening .introduced,#company-options a,.download-card h1 { overflow-wrap:anywhere; }
+@media(min-width:851px) {
+  .signed-out .landscape { position:absolute; inset:0 0 0 50%; }
+}
+@media(max-width:850px) {
+  .signed-out #main { width:100%; }
+}
+body:not(.signed-out) #rail { overflow-y:auto; overscroll-behavior:contain; }
+body:not(.signed-out) #rail .masthead { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; flex:none; }
+body:not(.signed-out) #rail .brand { font-size:16px; }
+body:not(.signed-out) #rail .company-help { justify-self:start; font-size:13px; color:var(--deep); }
+body:not(.signed-out) #rail .company-notice { margin-bottom:10px; flex:none; }
+body:not(.signed-out) #desk-views { min-height:96px; }
+/* A tall company identity can otherwise squeeze the links into a strip
+   shorter than one button. Use a single scroll area on short viewports. */
+@media (max-height:560px) {
+  body:not(.signed-out) #rail .company-notice { max-height:none; overflow:visible; }
+  body:not(.signed-out) #desk-views { flex:1 0 auto; overflow:visible; }
+}
+.shared-download > .company-notice { max-width:550px; width:calc(100% - 40px); margin:0 auto 16px; }
+.shared-download .download-card #verification-status:not(:empty) { color:var(--deep); }
+.account-return .download-card { overflow-wrap:anywhere; }
+.account-return .download-card > p { margin-bottom:0; line-height:1.55; }
+.shared-download { background:linear-gradient(150deg,color-mix(in srgb,var(--deep) 10%,var(--paper)),var(--paper) 65%); }

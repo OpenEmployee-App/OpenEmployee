@@ -1,0 +1,16 @@
+OpenEmployee Enterprise
+Copyright (c) 2026 MCP Capital LLC, doing business as OpenEmployee.
+All rights reserved.
+
+OpenEmployee Enterprise components are separate from OpenEmployee Core. Public
+availability of the Enterprise source does not grant permission to use
+Enterprise in production, redistribute it, or
+remove or bypass its license checks. Authorized development and testing may
+proceed under permission from MCP Capital LLC. Production use of Enterprise
+requires a current Enterprise entitlement and separate commercial terms
+from MCP Capital LLC.
+
+The Functional Source License (FSL-1.1-MIT) and separate MIT notices apply only to
+their identified components. No future MIT grant extends to Enterprise.
+An Enterprise subscription does not grant commercial hosting or resale
+rights. These terms do not restrict independent implementations.

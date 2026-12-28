@@ -114,8 +114,9 @@ Each version becomes available under MIT two years after its first FSL release.
 Developer libraries, schemas and examples marked MIT use [LICENSE-MIT](LICENSE-MIT)
 immediately. The official OpenEmployee installation includes the Enterprise
 code path; a valid Enterprise license activates its paid functionality. The
-public repository contains the FSL/MIT source components and excludes the
-proprietary Enterprise source. Commercial terms are described on the
+public repository includes the Enterprise source under its separate
+proprietary license; the source is visible, but Enterprise functionality still
+requires a valid entitlement at runtime. Commercial terms are described on the
 [product website](https://openemployee.app/enterprise).
 
 ## Project status

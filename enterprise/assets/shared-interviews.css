@@ -1,0 +1,45 @@
+#shared-interviews { grid-column:1 / -1; min-width:0; }
+#shared-interviews summary { cursor:pointer; font:620 15px/1.4 var(--display); color:var(--ink); }
+#shared-interviews summary::marker { color:var(--muted); }
+#shared-interviews .notice:empty { display:none; }
+#shared-interviews article, #shared-interviews details details { padding:.85rem 0; margin-top:.5rem; border-top:1px solid var(--rule); }
+#shared-interviews form, #shared-interviews fieldset, #shared-interviews label { display:grid; gap:.65rem; min-width:0; }
+#shared-interviews form { max-width:48rem; padding:1rem 0; }
+#shared-interviews fieldset { padding:1rem; border:1px solid var(--rule); }
+#shared-interviews textarea, #shared-interviews select, #shared-interviews input { min-width:0; width:100%; }
+#shared-interviews h3 { width:fit-content; max-width:100%; font-size:21px; margin:1rem 0 .25rem; }
+#shared-interviews .interview-byline { margin:0 0 1rem; font-size:13px; color:var(--muted); }
+#shared-interviews button { width:fit-content; white-space:normal; }
+#shared-interviews pre { max-height:26rem; overflow:auto; white-space:pre-wrap; }
+#shared-interviews p, #shared-interviews pre, #shared-interviews code, #shared-interviews h3 { overflow-wrap:anywhere; }
+#shared-interviews .shared-row { display:flex; align-items:baseline; flex-wrap:wrap; gap:1rem; }
+#shared-interviews .shared-row button { margin-left:auto; }
+#shared-interviews button { max-width:100%; margin:.25rem .55rem .25rem 0; }
+#shared-interviews summary:focus-visible { outline:3px solid var(--deep); outline-offset:3px; }
+#shared-interviews .review-sheet { padding:14px 16px; border:1px solid var(--rule); border-radius:10px; background:var(--paper); margin:1rem 0; }
+#shared-interviews .review-sheet strong { font-size:16px; font-weight:670; }
+#shared-interviews .review-sheet strong::before { content:""; display:inline-block; width:8px; height:8px; margin:0 9px 2px 0; border-radius:50%; background:var(--deep); }
+#shared-interviews .review-sheet.ready strong::before { background:#147552; }
+#shared-interviews article p, #shared-interviews .review-sheet p { margin:.45rem 0 0; }
+#shared-interviews .review-sheet p { color:var(--muted); font-size:14px; margin-top:.25rem; }
+#shared-interviews .handbook-line { padding:.8rem 1rem; background:var(--paper); }
+#shared-interviews .handbook-line summary { font:600 .85rem var(--mono); }
+#shared-interviews .handbook-line details { margin-top:.6rem; padding:.5rem 0 0; }
+#shared-interviews .decision-shortcut, #shared-interviews .publish-role:not(:empty) { display:flex; flex-wrap:wrap; align-items:center; gap:6px 16px; font-size:14px; color:var(--muted); }
+#shared-interviews .decision-shortcut { padding:10px 0 0; }
+#shared-interviews .publish-role:not(:empty) { padding:14px 0; border-top:1px solid var(--rule); }
+#shared-interviews .publish-role p { margin:0; flex:1 1 23rem; }
+#shared-interviews .publish-role button, #shared-interviews .decision-shortcut button { margin:0; }
+@media(max-width:600px) { #shared-interviews .publish-role button { width:100%; } }
+#shared-interviews .shared-row, #shared-interviews article { overflow-wrap:anywhere; min-width:0; }
+#shared-interviews [hidden] { display:none; }
+#shared-interviews .sharing-note { color:var(--muted); margin:0 0 6px; font-size:14px; }
+#shared-interviews .private-questions { min-width:0; }
+#shared-interviews .expert-topics { grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr)); border-radius:10px; }
+#shared-interviews .expert-topics label { display:flex; align-items:center; gap:10px; min-height:36px; cursor:pointer; }
+#shared-interviews .expert-topics input { width:18px; height:18px; margin:0; flex-shrink:0; }
+#shared-interviews .expert-scope { padding:14px; background:var(--paper); border-left:3px solid var(--deep); border-radius:8px; overflow-wrap:anywhere; }
+#shared-interviews .expert-scope p { margin:6px 0 0; font-size:14px; }
+#shared-interviews textarea:read-only { background:var(--paper); color:var(--muted); }
+#shared-interviews small { display:block; margin-top:.4rem; color:var(--muted); font:.78rem var(--mono); }
+@media(max-width:600px) { #shared-interviews .shared-row { align-items:flex-start; flex-direction:column; gap:.5rem; } }
