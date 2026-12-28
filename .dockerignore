@@ -1,0 +1,15 @@
+.git
+.github
+.oe-ci-tools
+target
+enterprise/target
+.openemployee
+dist
+.env
+.env.*
+*.key
+*.pem
+*.qcow2
+*.qcow2.*
+*.db
+*.db-*

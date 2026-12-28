@@ -1,0 +1,50 @@
+{
+  "role": "security-engineer",
+  "role_digest": "3e315a7986b6ebfc81d1d545bce90ee975c60a2a5c8188c324333832b143cdc1",
+  "knowledge": [
+    "Repository identity, target branch, reviewed workflow digest, trusted check producers and current GitHub review record",
+    "Entitlement register and application ownership catalogue",
+    "Approved access review policy and expiry calendar",
+    "Signed owner attestations and remediation receipts"
+  ],
+  "authority": {
+    "routine": "Check pull request evidence and compare access records. Record which revision was checked and route gaps privately.",
+    "review": "An application owner decides each access exception and a separate authorized team executes changes.",
+    "excluded": "Never approve, merge, deploy, waive a required check or change account privileges."
+  },
+  "cycle": [
+    "changed-head",
+    "missing-review",
+    "verified-head",
+    "step-1-scope",
+    "step-2-attest",
+    "conflict",
+    "step-3-reconcile"
+  ],
+  "start": {
+    "minimum_days": 30,
+    "maximum_intervention_minutes": 0,
+    "other_material_work": [
+      {
+        "id": "cycle-time_commitment",
+        "kind": "time_commitment",
+        "description": "Track attestations to their review date and report unresolved items to the control owner."
+      },
+      {
+        "id": "cycle-decision",
+        "kind": "decision",
+        "description": "An application owner decides each access exception and a separate authorized team executes changes."
+      },
+      {
+        "id": "cycle-project",
+        "kind": "project",
+        "description": "Review a department transfer, resolve a stale ownership record and confirm completed remediation from the application register."
+      },
+      {
+        "id": "cycle-exception",
+        "kind": "exception",
+        "description": "A manager quotes an exception in chat; the official approval expired and the current application owner has not attested."
+      }
+    ]
+  }
+}

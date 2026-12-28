@@ -1,0 +1,33 @@
+image:
+  repository: openemployee
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+apiReplicas: 1
+# Start without workforce counts. The daily installation check-in continues.
+requireActivityConsent: false
+# Per API replica. Reserve database slots for workers and rolling upgrades.
+apiDatabaseConnections: 16
+# Exact external HTTPS origin, with no trailing slash. Empty leaves enrollment off.
+passkeyOrigin: ""
+executorReplicas: 1
+executorParallelism: 4
+
+# Enable each worker separately, after configuring the related sources.
+hookDeliveryReplicas: 0
+knowledgePollerReplicas: 0
+mailPollerReplicas: 0
+mattermostPollerReplicas: 0
+trackerPollerReplicas: 0
+slackDeliveryReplicas: 0
+teamsDeliveryReplicas: 0
+
+# Each Secret or PVC is operator-managed. The current chart deploys no database.
+databaseSecret: ""
+databaseKey: database-url
+credentialSecret: ""
+credentialKey: credential-key
+artifactClaim: ""
+# The supplied artifact volume must be private and writable by this UID.
+runAsUser: 999
+runAsGroup: 999

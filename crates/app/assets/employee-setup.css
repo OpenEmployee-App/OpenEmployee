@@ -1,0 +1,88 @@
+/* Creating an employee is a reviewable action, separate from publishing a role. */
+.directory-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+#add-worker { font-size:13px; padding:8px 12px; }
+#worker-setup { width:min(590px,94vw); overflow-wrap:anywhere; }
+#setup-content { padding:22px 26px 26px; }
+#setup-content h3 { margin:0 0 18px; font-size:23px; outline:none; }
+#setup-content form,.setup-roles,.setup-field,.binding-copy,#published-role { display:grid; gap:7px; min-width:0; }
+#setup-content form { gap:17px; }
+#setup-content footer {
+  display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:end;
+  position:sticky; z-index:1; bottom:0; background:white; padding:14px 0 18px;
+  border-top:1px solid var(--rule); margin:18px 0 -18px;
+}
+#setup-content :is(input,select,button,summary) { scroll-margin-block:85px; }
+#setup-content form footer { margin-top:2px; }
+/* Keep the final action below the grants and the pause decision, even on a phone. */
+#setup-content .setup-summary ~ footer { position:static; }
+#setup-content footer button { padding:10px 18px; }
+.setup-progress { margin:0 0 24px; list-style:none; padding:0; display:flex; gap:9px; counter-reset:step; }
+.setup-progress li { flex:1; color:var(--muted); font-weight:550; font-size:13px; counter-increment:step; }
+.setup-progress li::before { content:counter(step) ". "; }
+.setup-progress li::after { content:""; display:block; height:4px; margin-top:8px; border-radius:4px; background:var(--rule); }
+.setup-progress [aria-current] { color:var(--deep); font-weight:700; }
+.setup-progress [aria-current]::after { background:var(--deep); }
+.setup-progress .finished::after { background:#70bea2; }
+#worker-setup small { font-weight:420; }
+.setup-field select,.setup-field input { width:100%; font-size:15px; }
+#worker-setup :is(small,p,.setup-roles):empty { display:none; }
+#worker-setup .setup-mission,#published-role { padding:13px 15px; background:var(--tint); border-radius:10px; color:#304568; font-size:14px; margin:2px 0 0; }
+#worker-setup .setup-mission { max-height:9em; overflow:auto; }
+#worker-setup form>.setup-field + .setup-mission { margin-top:-8px; }
+#published-role { margin-top:14px; justify-items:start; }
+.setup-tools { min-width:0; padding:12px 15px; margin:0; border-radius:10px; border:1px solid var(--rule); }
+.setup-tools legend { padding:0 5px; font-weight:620; }
+.setup-binding { display:flex; align-items:flex-start; gap:11px; }
+label.setup-binding { padding:12px 0; cursor:pointer; }
+label.setup-binding input { margin:2px 0 0; flex:none; }
+.binding-copy { gap:3px; }
+.setup-tools .setup-binding { border-top:1px solid var(--rule); margin-top:8px; }
+.setup-tools .setup-binding:last-child { padding-bottom:0; }
+.setup-summary { display:grid; grid-template-columns:130px minmax(0,1fr); padding:18px; gap:13px 16px; margin:0 0 10px; background:var(--paper); border-radius:12px; }
+.setup-summary dt,.setup-summary dd { margin:0; line-height:1.43; }
+.setup-summary dt { color:var(--muted); }
+.setup-summary dd { font-weight:560; }
+.setup-summary .setup-binding + .setup-binding { padding-top:10px; }
+.setup-commercial { display:block; margin:6px 0; }
+.setup-limits:not([hidden]) {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
+  gap:4px 12px; padding:12px 14px; margin-top:-6px; background:var(--paper); border-radius:9px;
+}
+.setup-limits strong { font-size:14px; }
+.setup-limits button { grid-area:1 / 2 / 3; font-size:13px; }
+.setup-limits small { grid-column:1; }
+#worker-setup .setup-blocked { color:var(--error); }
+.setup-examples { padding:0; margin:15px 0 0; list-style:none; }
+.setup-examples li { border-top:1px solid var(--rule); }
+.setup-examples summary { padding:13px 0; cursor:pointer; font-weight:600; }
+.setup-examples summary span { color:var(--muted); font-size:13px; }
+.setup-examples p { margin:0 0 10px; }
+.setup-examples .setup-expectation { background:var(--paper); padding:10px 12px; border-radius:8px; font-size:14px; }
+.setup-practice-note { font-size:14px; margin:8px 0; }
+@media(forced-colors:active) {
+  #setup-content h3:focus-visible { outline:2px solid Highlight; outline-offset:3px; }
+  .setup-progress [aria-current]::after { background:Highlight; }
+}
+@media(max-height:480px) {
+  #worker-setup .drawer-top,#setup-content footer { position:static; padding-block:10px; }
+  #worker-setup #setup-content { padding:12px 18px; }
+  #setup-content :is(input,select,button,summary) { scroll-margin-block:12px; }
+  #setup-content h3 { font-size:20px; margin-bottom:12px; }
+  #setup-content footer { margin-bottom:0; }
+  .setup-progress { margin-bottom:12px; }
+}
+@media(max-height:300px) {
+  #worker-setup .drawer-top { padding-block:6px; }
+  #worker-setup #setup-content { padding-block:8px; }
+  #setup-content h3,.setup-progress { margin-bottom:8px; }
+}
+@media(max-width:580px) {
+  .setup-limits:not([hidden]) { display:flex; flex-direction:column; align-items:start; gap:8px; }
+  .directory-actions { width:100%; justify-content:space-between; }
+  #setup-content { padding:18px; }
+  #setup-content footer button { padding:9px 13px; }
+  .setup-summary { grid-template-columns:minmax(0,1fr); padding:14px; gap:3px; }
+  .setup-summary dt { font-size:12px; }
+  .setup-summary dd + dt { margin-top:8px; }
+  .setup-field select,.setup-field input { font-size:16px; }
+}

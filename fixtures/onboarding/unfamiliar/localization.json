@@ -1,0 +1,17 @@
+{
+  "title": "Localization terminology editor",
+  "inputs": [
+    {
+      "kind": "job_description",
+      "text": "Maintain translated product terms for documentation releases. Resolve inconsistent terms without overwriting approved regional differences."
+    },
+    {
+      "kind": "example",
+      "text": "Two products use the same English label for different features. Translators identify a concept using its product and string key."
+    },
+    {
+      "kind": "colleague",
+      "text": "The regional reviewer signs off terminology changes. The release glossary is published by the documentation team."
+    }
+  ]
+}

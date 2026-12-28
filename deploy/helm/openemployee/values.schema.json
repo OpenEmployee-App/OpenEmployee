@@ -1,0 +1,31 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "definitions": {
+    "replicas": { "type": "integer", "minimum": 0 }
+  },
+  "properties": {
+    "image": {
+      "type": "object",
+      "properties": {
+        "pullPolicy": { "enum": ["Always", "Never", "IfNotPresent"] },
+        "tag": { "type": "string", "minLength": 1 },
+        "repository": { "type": "string", "minLength": 1 }
+      }
+    },
+    "apiReplicas": { "$ref": "#/definitions/replicas" },
+    "requireActivityConsent": { "type": "boolean" },
+    "apiDatabaseConnections": { "type": "integer", "minimum": 16, "maximum": 64 },
+    "executorReplicas": { "$ref": "#/definitions/replicas" },
+    "executorParallelism": { "type": "integer", "minimum": 1, "maximum": 64 },
+    "hookDeliveryReplicas": { "$ref": "#/definitions/replicas" },
+    "knowledgePollerReplicas": { "$ref": "#/definitions/replicas" },
+    "mailPollerReplicas": { "$ref": "#/definitions/replicas" },
+    "trackerPollerReplicas": { "$ref": "#/definitions/replicas" },
+    "mattermostPollerReplicas": { "$ref": "#/definitions/replicas" },
+    "slackDeliveryReplicas": { "$ref": "#/definitions/replicas" },
+    "teamsDeliveryReplicas": { "$ref": "#/definitions/replicas" },
+    "runAsUser": { "type": "integer", "minimum": 1 },
+    "runAsGroup": { "type": "integer", "minimum": 1 }
+  }
+}

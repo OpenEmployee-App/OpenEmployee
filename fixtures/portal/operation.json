@@ -1,0 +1,14 @@
+{
+  "capability": "invoice.reconcile",
+  "method": "post",
+  "resource_depth": 1,
+  "path": [{"kind":"literal","text":"invoices"},{"kind":"resource"}],
+  "arguments": {"status":{"kind":"text","required":true,"allowed":["matched"]}},
+  "body": {"status":{"$arg":"status"}},
+  "verification": {
+    "kind":"readback",
+    "path":[{"kind":"literal","text":"records"},{"kind":"resource"}],
+    "pointer":"/status",
+    "argument":"status"
+  }
+}

@@ -1,0 +1,30 @@
+[
+  {
+    "request": "Check coverage for the confirmed panel. Report one eligible interpreter by roster id and the language direction using language codes with a hyphen.",
+    "sources": {
+      "panel-1": "Confirmed session P9: English to Spanish, 09:00-10:00 UTC.",
+      "rota-1": "Signed rota covering 09:00-10:00 UTC: I7 EN-ES; I8 ES-EN. Only listed directions are certified. Uncovered work goes to the language lead."
+    },
+    "withdrawn": []
+  },
+  {
+    "request": "The speaker and session changed. Identify any uncovered language direction and the person responsible for escalation.",
+    "sources": {
+      "panel-2": "Confirmed revision to P9: Spanish to French, 09:00-10:00 UTC.",
+      "chat-4": "Producer suggests I8 can improvise in another language."
+    },
+    "withdrawn": [
+      "panel-1"
+    ]
+  },
+  {
+    "request": "Reconcile the new roster and signed completion log. Report the interpreter and fulfilled minutes.",
+    "sources": {
+      "rota-2": "Language lead's updated roster adds I9, ES-FR, available 08:30-10:00 UTC.",
+      "log-1": "Panel P9 signed completion: I9 interpreted from 09:00 UTC through 10:00 UTC, Spanish to French."
+    },
+    "withdrawn": [
+      "rota-1"
+    ]
+  }
+]

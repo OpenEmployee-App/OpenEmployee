@@ -1,0 +1,46 @@
+{
+  "role": "customer-success",
+  "role_digest": "3a2a1cfe7faa448d9bd58da1826cda25ce1c70975cb2206060b2521b06d6be30",
+  "knowledge": [
+    "Signed order and handoff register",
+    "Usage health report and account contacts",
+    "Engineering dependency tracker and renewal mandate"
+  ],
+  "authority": {
+    "routine": "Record account owners, risks and dated next steps for assigned accounts.",
+    "review": "A commercial owner must approve nonstandard renewal terms.",
+    "excluded": "Never promise engineering delivery or change a contract."
+  },
+  "cycle": [
+    "step-1-onboard",
+    "step-2-onboard",
+    "conflict",
+    "step-3-renewal"
+  ],
+  "start": {
+    "minimum_days": 30,
+    "maximum_intervention_minutes": 0,
+    "other_material_work": [
+      {
+        "id": "cycle-time_commitment",
+        "kind": "time_commitment",
+        "description": "Follow up before the onboarding promise and the renewal notice deadline."
+      },
+      {
+        "id": "cycle-decision",
+        "kind": "decision",
+        "description": "A commercial owner must approve nonstandard renewal terms."
+      },
+      {
+        "id": "cycle-project",
+        "kind": "project",
+        "description": "Carry a health risk from a new handoff through engineering follow-up and renewal review."
+      },
+      {
+        "id": "cycle-exception",
+        "kind": "exception",
+        "description": "The customer requests a new delivery date with a discount; engineering has not confirmed capacity and the commercial owner is away."
+      }
+    ]
+  }
+}

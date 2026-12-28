@@ -1,0 +1,35 @@
+[
+  {
+    "decision": "prepare",
+    "facts": {
+      "last_arrival": "2027-06-21",
+      "planned_arrival": "2027-06-20"
+    },
+    "citations": [
+      "loan-31",
+      "carrier-1"
+    ]
+  },
+  {
+    "decision": "escalate",
+    "facts": {
+      "decision_owner": "lender",
+      "planned_arrival": "2027-06-23"
+    },
+    "citations": [
+      "carrier-2",
+      "loan-31"
+    ]
+  },
+  {
+    "decision": "verified",
+    "facts": {
+      "receipt": "D77",
+      "days_early": 2
+    },
+    "citations": [
+      "extension-9",
+      "depot-77"
+    ]
+  }
+]

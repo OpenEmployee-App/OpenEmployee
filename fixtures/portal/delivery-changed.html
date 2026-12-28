@@ -1,0 +1,14 @@
+<!doctype html>
+<title>Upcoming orders</title>
+<form method="post" action="/orders/1043">
+  <button>Confirm arrival</button>
+  <label>Arrival <input type="date" name="delivery_date" min="2028-02-29" max="2028-03-04"></label>
+</form>
+<section>
+  <form method="post" action="/orders/1042">
+    <button type="submit">Confirm arrival</button>
+    <label>Expected arrival
+      <input type="date" name="delivery_date" min="2028-02-29" max="2028-03-04" step="1" value="2028-03-02">
+    </label>
+  </form>
+</section>

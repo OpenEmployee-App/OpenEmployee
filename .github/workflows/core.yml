@@ -1,0 +1,223 @@
+name: Core
+on:
+  push:
+    # Internal topic branches run the full suite on the PR merge candidate.
+    branches-ignore: ["dependabot/**", "dependabot-setup", "oe/**"]
+  pull_request:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  checks:
+    # Public exports and fork pull requests must not use the company's runner.
+    runs-on: ${{ fromJSON(github.event.repository.private && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","Linux","X64","local-docker"]' || '["ubuntu-latest"]') }}
+    timeout-minutes: 270
+    defaults:
+      run:
+        working-directory: .oe-source
+    env:
+      # Bound simultaneous compiler processes and disposable test databases.
+      CARGO_BUILD_JOBS: "3"
+      RUST_TEST_THREADS: "1"
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      # A remote uses: downloads a large archive before any step runs.
+      # Fetch only the official runtime, pinned by commit and file hashes.
+      - name: Stage pinned actions/checkout
+        working-directory: .
+        shell: bash
+        timeout-minutes: 18
+        env:
+          CHECKOUT_SHA: 3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        run: |
+          set -euo pipefail
+          [[ $PWD == "$GITHUB_WORKSPACE" && $PWD != / && $CHECKOUT_SHA =~ ^[0-9a-f]{40}$ ]]
+          rm -rf -- .oe-source .oe-ci-checkout .oe-ci-tools
+          tmp=$(mktemp -d "$RUNNER_TEMP/oe-checkout.XXXXXXXXXX")
+          trap 'rm -rf -- "$tmp"' EXIT
+          mkdir -p "$tmp/action/dist"
+          stage() {
+            local path=$1 size=$2 digest=$3 start end attempt
+            for ((start=0; start<size; start+=65536)); do
+              end=$((start+65535 < size ? start+65535 : size-1))
+              for attempt in 1 2 3; do
+                if curl -q --proto '=https' --http1.1 -fsS --connect-timeout 10 --max-time 60 \
+                  --range "$start-$end" --max-filesize "$((end-start+1))" -o "$tmp/part" \
+                  "https://raw.githubusercontent.com/actions/checkout/$CHECKOUT_SHA/$path" \
+                  && [[ $(wc -c < "$tmp/part") == "$((end-start+1))" ]]; then
+                  break
+                fi
+                (( attempt < 3 )) || return 1
+                sleep "$((attempt * 3))"
+              done
+              cat "$tmp/part" >> "$tmp/action/$path"
+            done
+            (cd "$tmp/action" && printf '%s  %s\n' "$digest" "$path" | sha256sum --check --strict)
+          }
+          stage action.yml 5144 d59219cb79590abdb877deaa14e3b65a00c05318bf5a6f3b989b9162b5d08c35
+          stage dist/index.js 1452503 b604bf1c08a471aedf51ddddbd3e8d03041683db270692d66cd1b4b097457818
+          stage dist/package.json 23 3ca9d4afd21425087cf31893b8f9f63c81b0b8408db5e343ca76e5f8aa26ab9a
+          stage dist/problem-matcher.json 253 31430dcd64d833e6baa706d65803cb80ee2fb6ac20a35267b086218bbc210cb7
+          mv -T -- "$tmp/action" .oe-ci-checkout
+      - name: Prefetch the private candidate in small packs
+        id: prefetch
+        if: runner.environment == 'self-hosted' && github.server_url == 'https://github.com' && github.event.repository.private && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+        working-directory: .
+        timeout-minutes: 65
+        shell: bash
+        env:
+          OE_FETCH_TOKEN: ${{ github.token }}
+        run: |
+          set +x
+          set -euo pipefail
+          [[ $PWD == "$GITHUB_WORKSPACE" && $PWD != / && $GITHUB_SHA =~ ^[0-9a-f]{40}$ ]]
+          [[ $GITHUB_REPOSITORY =~ ^[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+$ && -n $OE_FETCH_TOKEN ]]
+          for key in "${!GIT_@}"; do unset "$key"; done
+          auth=$(printf 'x-access-token:%s' "$OE_FETCH_TOKEN" | base64 -w0)
+          unset OE_FETCH_TOKEN
+          export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_LAZY_FETCH=1
+          scratch=$(mktemp -d "$RUNNER_TEMP/oe-packs.XXXXXXXXXX")
+          trap 'rm -rf -- "$scratch"' EXIT
+          origin="https://github.com/$GITHUB_REPOSITORY"
+          git init --bare --quiet --template= "$scratch/store"
+          git -C "$scratch/store" remote add origin "$origin.git"
+          fetch() {
+            local kind=$1 limit=$2 tries=$3 input=$4 attempt started code
+            shift 4
+            for ((attempt=1; attempt<=tries; attempt++)); do
+              started=$SECONDS
+              # Supply the header only to this transfer. Never persist or log credentials.
+              if GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$origin.git.extraheader" \
+                GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" \
+                timeout --kill-after=5s "${limit}s" git -C "$scratch/store" -c credential.helper= \
+                -c http.followRedirects=false -c http.version=HTTP/1.1 -c http.lowSpeedLimit=1024 \
+                -c http.lowSpeedTime=60 -c fetch.fsckObjects=true -c fetch.unpackLimit=1 \
+                fetch --quiet --no-tags --no-recurse-submodules --no-auto-maintenance "$@" < "$input" >/dev/null 2>&1; then
+                return 0
+              else
+                code=$?
+              fi
+              echo "Candidate $kind failed after $((SECONDS-started))s (exit $code, attempt $attempt/$tries)" >&2
+              (( attempt < tries )) || return 1
+              sleep "$((attempt * 3))"
+            done
+          }
+          # Splitting retries only the failed range. A single blob and the
+          # shallow tree cannot be divided further, so give them longer windows.
+          blobs() {
+            local part=$1 count
+            count=$(wc -l < "$part") || return 1
+            (( count > 0 && count <= 32 )) || return 1
+            if (( count == 1 )); then
+              fetch "single blob" 240 3 "$part" --no-write-fetch-head --stdin origin
+              return
+            fi
+            if fetch "$count blobs" 90 1 "$part" --no-write-fetch-head --stdin origin; then
+              return 0
+            fi
+            split -l "$(((count+1)/2))" -a 1 -- "$part" "$part." || return 1
+            blobs "$part.a" || return 1
+            blobs "$part.b"
+          }
+          fetch tree 180 3 /dev/null --depth=1 --filter=blob:none origin "$GITHUB_SHA"
+          [[ $(git -C "$scratch/store" rev-parse --verify 'FETCH_HEAD^{commit}') == "$GITHUB_SHA" ]]
+          git -C "$scratch/store" ls-tree -r "$GITHUB_SHA" | awk '$2 == "blob" {print $3}' \
+            | LC_ALL=C sort -u | split -l 32 -a 4 - "$scratch/batch-"
+          for batch in "$scratch"/batch-*; do
+            [[ -f $batch ]] || break
+            echo "Fetching candidate batch ${batch##*-}"
+            blobs "$batch"
+          done
+          unset auth
+          # Repack locally into a normal shallow repository, with no partial-clone
+          # exemptions or lazy network reads. Leave the worktree to actions/checkout.
+          git -C "$scratch/store" remote remove origin
+          git -C "$scratch/store" update-ref --no-deref HEAD "$GITHUB_SHA"
+          git init --quiet --template= "$scratch/verified"
+          git -C "$scratch/verified" -c fetch.fsckObjects=true fetch --quiet --depth=1 \
+            --no-tags --no-recurse-submodules "$scratch/store" "$GITHUB_SHA"
+          git -C "$scratch/verified" update-ref --no-deref HEAD "$GITHUB_SHA"
+          git -C "$scratch/verified" fsck --strict --full --no-reflogs
+          git -C "$scratch/verified" remote add origin "$origin"
+          [[ ! -e .oe-source && ! -L .oe-source ]]
+          mv -T -- "$scratch/verified" .oe-source
+      - uses: ./.oe-ci-checkout
+        timeout-minutes: 18
+        env:
+          GIT_CONFIG_COUNT: "3"
+          GIT_CONFIG_KEY_0: http.version
+          GIT_CONFIG_VALUE_0: HTTP/1.1
+          GIT_CONFIG_KEY_1: http.lowSpeedLimit
+          GIT_CONFIG_VALUE_1: "1024"
+          GIT_CONFIG_KEY_2: http.lowSpeedTime
+          GIT_CONFIG_VALUE_2: "120"
+        with:
+          path: .oe-source
+          filter: ${{ steps.prefetch.outcome == 'success' && 'blob:none' || '' }}
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify the candidate and stage tools
+        timeout-minutes: 140
+        shell: bash
+        run: |
+          test -d .git
+          test "$(git rev-parse --verify HEAD)" = "$GITHUB_SHA"
+          bash scripts/ci-tools.sh core
+      - uses: ./.oe-ci-tools
+      - name: Use the workspace Rust toolchain
+        run: bash scripts/ci-rust.sh
+      - name: Check held-out cases and scoring without model or dataset access
+        if: hashFiles('.oe-source/evaluation/README.md') != ''
+        run: python3 -B -m unittest discover -s evaluation
+      - run: python3 -B crates/connectors/coverage.py
+      - name: Check air-gapped inventories, resource links and role fixtures
+        run: python3 -B -m unittest discover -s deploy
+      - name: Parse and link browser modules in each edition
+        run: node --experimental-vm-modules scripts/check-browser-modules.mjs
+      - name: Check daily report acceptance and retention with in-memory SQLite
+        if: hashFiles('.oe-source/deploy/activity-collector/worker.test.mjs') != ''
+        run: node --test deploy/activity-collector/worker.test.mjs
+      - run: cargo fmt --all --check
+      # Avoid overlapping the large app and store targets during lint or test builds.
+      # A single SQLx test thread keeps disposable PostgreSQL databases within
+      # the self-hosted runner's storage and inode budget.
+      # Lint packages independently so rustc never holds the full Core test
+      # graph in one process on the constrained self-hosted runner.
+      - name: Lint Core packages in memory-bounded slices
+        shell: bash
+        run: |
+          set -euo pipefail
+          for package in openemployee-domain openemployee-store openemployee-connectors openemployee-guest-runner openemployee; do
+            cargo clippy --locked --package "$package" --all-targets --jobs 1 -- -D warnings
+          done
+          # Keep the app's integration targets explicit: package slicing must not
+          # silently drop a test target when the workspace is split.
+          for target in assistant_replicas controller_shutdown file_review media_retrieval proposal_review; do
+            cargo clippy --locked --package openemployee --test "$target" --jobs 1 -- -D warnings
+          done
+      - name: Compile the workspace tests before starting PostgreSQL
+        run: python3 -B scripts/ci-postgres.py --build-workspace-tests
+      - name: Run the workspace tests on disposable PostgreSQL
+        run: python3 -B scripts/ci-postgres.py cargo test --locked --workspace --jobs 1 -- --include-ignored
+      - name: Verify bundled Rust notices against Core dependencies
+        run: python3 -B scripts/check-library-notices.py --edition core
+      - name: Verify each connector method against its named fixture
+        shell: bash
+        env:
+          CARGO_TERM_COLOR: never
+        run: |
+          set -o pipefail
+          cargo test --locked --offline -p openemployee-connectors --features fixture-evidence -- --show-output --test-threads=1 --color never 2>&1 | tee "$RUNNER_TEMP/connector-sdk.log"
+          python3 -B crates/connectors/coverage.py --sdk-log "$RUNNER_TEMP/connector-sdk.log"
+      - run: python3 -B scripts/ci-postgres.py cargo run --locked -p openemployee -- demo --cycle
+      - name: Remove temporary Rust build
+        if: always() && env.OE_RUST_WORK != ''
+        run: bash scripts/ci-rust.sh cleanup
+      - name: Remove project checkout
+        if: always()
+        working-directory: .
+        run: rm -rf -- .oe-source

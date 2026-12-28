@@ -1,0 +1,17 @@
+{
+  "title": "Freight laytime clerk",
+  "inputs": [
+    {
+      "kind": "job_description",
+      "text": "Reconcile time spent waiting at port against each voyage agreement and prepare the owner's settlement file. We measure laytime in hours."
+    },
+    {
+      "kind": "workflow",
+      "text": "The statement of facts comes from the port agent. Our charter desk stores signed amendments with the original agreement."
+    },
+    {
+      "kind": "colleague",
+      "text": "Disputes belong with the claims lead. Do not send a demand or move money."
+    }
+  ]
+}

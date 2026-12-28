@@ -1,0 +1,20 @@
+{
+  "installation": {
+    "version": 1,
+    "day": "2026-12-12",
+    "report_id": "bd04c5a1-d8ab-4a4c-916c-b697719bab13"
+  },
+  "required": {
+    "version": 1,
+    "day": "2026-12-12",
+    "report_id": "bd04c5a1-d8ab-4a4c-916c-b697719bab13",
+    "humans": 2,
+    "agents": 1
+  },
+  "optional": {
+    "usage": {
+      "tasks_created": 1,
+      "tasks_completed": 1
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "role": "delivery-coordinator",
+  "title": "Delivery coordinator",
+  "mission": "Record an agreed delivery date without changing any other order details.",
+  "duties": [
+    {
+      "id": "schedule",
+      "description": "Record the approved delivery date on one order.",
+      "evidence": ["The dispatch record for the same order shows the approved date."]
+    }
+  ],
+  "capabilities": ["order.delivery.set", "workspace.browser"]
+}

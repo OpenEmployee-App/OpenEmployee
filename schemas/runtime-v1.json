@@ -1,0 +1,3029 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:openemployee:runtime:v1",
+  "title": "OpenEmployee Core runtime v1 contracts",
+  "description": "Select the relevant definition for each /api/v1 resource.",
+  "$defs": {
+    "LinearAssignmentReaders": {
+      "type": "object",
+      "description": "Signed-in administrator GET /api/v1/connections/linear-assignments. Pass next_after as after or select one connection_id. This local list does not contact Linear or confer access.",
+      "additionalProperties": false,
+      "required": ["actor_id", "items", "next_after"],
+      "properties": {
+        "actor_id": { "type": "string", "format": "uuid" },
+        "next_after": { "type": ["string", "null"], "format": "uuid" },
+        "items": {
+          "type": "array", "maxItems": 100,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["id", "label", "local_team", "team", "bound", "waiting"],
+            "properties": {
+              "id": { "type": "string", "format": "uuid" },
+              "label": { "type": "string", "minLength": 1 },
+              "local_team": { "type": "string", "format": "uuid" },
+              "team": { "type": "string", "minLength": 1 },
+              "bound": { "type": "boolean" },
+              "waiting": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    },
+    "LinearAssignmentScope": {
+      "type": "object",
+      "description": "Administrator GET/POST /api/v1/connections/{id}/linear-assignment. POST verifies the active OAuth reader and team. IDs must be nonzero and the three upstream identities distinct.",
+      "additionalProperties": false,
+      "required": ["local_team", "workspace_id", "reader_id", "team_id", "team_key"],
+      "properties": {
+        "local_team": { "type": "string", "format": "uuid" },
+        "workspace_id": { "type": "string", "format": "uuid" },
+        "reader_id": { "type": "string", "format": "uuid" },
+        "team_id": { "type": "string", "format": "uuid" },
+        "team_key": { "$ref": "#/$defs/IssueProjectKey" }
+      }
+    },
+    "LinearAssigneeReference": {
+      "type": "object", "additionalProperties": false,
+      "description": "Exact signed-in administrator, connection and saved scope. Use the assignee's canonical Linear user ID, not an issue key or email.",
+      "required": ["actor_id", "connection", "scope", "external_actor"],
+      "properties": {
+        "actor_id": { "type": "string", "format": "uuid" },
+        "connection": { "type": "string", "format": "uuid" },
+        "scope": { "$ref": "#/$defs/LinearAssignmentScope" },
+        "external_actor": {
+          "type": "string", "format": "uuid",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "not": { "const": "00000000-0000-0000-0000-000000000000" }
+        }
+      }
+    },
+    "LinearAssigneeChoice": {
+      "type": "object", "additionalProperties": false,
+      "description": "A local grant example, not proof of an upstream read or a restriction of the mapping to that single issue.",
+      "required": ["seat_id", "name", "number"],
+      "properties": {
+        "seat_id": { "type": "string", "format": "uuid" },
+        "name": { "type": "string", "minLength": 1 },
+        "number": { "type": "string", "pattern": "^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]{0,19}$" }
+      }
+    },
+    "LinearAssigneeLookup": {
+      "type": "object", "additionalProperties": false,
+      "description": "Signed-in administrator POST /api/v1/connections/{id}/linear-assignees. This local lookup does not create mappings or make network calls.",
+      "required": ["reference"],
+      "properties": {
+        "reference": { "$ref": "#/$defs/LinearAssigneeReference" },
+        "after": { "type": ["string", "null"], "format": "uuid" }
+      }
+    },
+    "LinearAssigneePage": {
+      "type": "object", "additionalProperties": false,
+      "required": ["reference", "owner", "items", "next_after"],
+      "properties": {
+        "reference": { "$ref": "#/$defs/LinearAssigneeReference" },
+        "owner": {
+          "type": ["object", "null"], "additionalProperties": false,
+          "required": ["seat_id", "name"],
+          "properties": {
+            "seat_id": { "type": "string", "format": "uuid" },
+            "name": { "type": "string", "minLength": 1 }
+          }
+        },
+        "items": {
+          "type": "array", "maxItems": 100,
+          "items": { "$ref": "#/$defs/LinearAssigneeChoice" }
+        },
+        "next_after": { "type": ["string", "null"], "format": "uuid" }
+      },
+      "if": { "properties": { "owner": { "type": "object" } } },
+      "then": { "properties": { "items": { "maxItems": 0 }, "next_after": { "type": "null" } } }
+    },
+    "LinearAssigneeCreate": {
+      "type": "object", "additionalProperties": false,
+      "description": "Signed-in administrator PUT /api/v1/connections/{id}/linear-assignees. Creates only when unmapped and the selected employee still has permission. Read back with POST after success or interruption.",
+      "required": ["reference", "choice"],
+      "properties": {
+        "reference": { "$ref": "#/$defs/LinearAssigneeReference" },
+        "choice": { "$ref": "#/$defs/LinearAssigneeChoice" }
+      }
+    },
+    "LinearAssigneeOwner": {
+      "type": "object", "additionalProperties": false,
+      "required": ["seat_id", "name"],
+      "properties": {
+        "seat_id": { "type": "string", "format": "uuid" },
+        "name": { "type": "string", "minLength": 1 }
+      }
+    },
+    "LinearReassignmentPage": {
+      "type": "object", "additionalProperties": false,
+      "description": "POST LinearAssigneeLookup to /api/v1/connections/{id}/linear-assignees/reassignment. Compare reference, owner, generation and review_context on every page. Items exclude the current owner.",
+      "required": ["reference", "owner", "generation", "review_context", "items", "next_after"],
+      "properties": {
+        "reference": { "$ref": "#/$defs/LinearAssigneeReference" },
+        "owner": { "$ref": "#/$defs/LinearAssigneeOwner" },
+        "generation": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807 },
+        "review_context": { "$ref": "#/$defs/LinearReassignmentContext" },
+        "items": {
+          "type": "array", "maxItems": 100,
+          "items": { "$ref": "#/$defs/LinearAssigneeChoice" }
+        },
+        "next_after": { "type": ["string", "null"], "format": "uuid" }
+      }
+    },
+    "LinearReassignmentContext": {
+      "type": "string", "pattern": "^[a-f0-9]{64}$",
+      "description": "Opaque context for the exact reference and current administrator session. Discard on sign-out, restore or a mismatch. Do not log it."
+    },
+    "LinearReassignment": {
+      "type": "object", "additionalProperties": false,
+      "description": "PUT /api/v1/connections/{id}/linear-assignees/reassignment. Send the exact current owner, generation and review_context reviewed, with a different eligible choice. Do not retry a stale confirmation.",
+      "required": ["reference", "owner", "generation", "review_context", "choice"],
+      "properties": {
+        "reference": { "$ref": "#/$defs/LinearAssigneeReference" },
+        "owner": { "$ref": "#/$defs/LinearAssigneeOwner" },
+        "generation": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807 },
+        "review_context": { "$ref": "#/$defs/LinearReassignmentContext" },
+        "choice": { "$ref": "#/$defs/LinearAssigneeChoice" }
+      }
+    },
+    "IssueProjectKey": { "type": "string", "pattern": "^[A-Z][A-Z0-9]{1,9}$" },
+    "IssueAddress": {
+      "type": "string",
+      "description": "Use the exact allowed issue number (GitHub, positive i32) or key (Jira and Linear, positive u64 suffix).",
+      "pattern": "^(?:[1-9][0-9]{0,9}|[A-Z][A-Z0-9]{1,9}-[1-9][0-9]{0,19})$"
+    },
+    "IssueImportSource": {
+      "type": "object",
+      "description": "Provider-specific fields of a choice or review. The connection determines the provider.",
+      "oneOf": [
+        {
+          "required": ["repository"],
+          "properties": { "repository": { "type": "string", "pattern": "^[^/]+/[^/]+$" } }
+        },
+        {
+          "required": ["jira_cloud_id", "project"],
+          "properties": { "jira_cloud_id": { "type": "string", "format": "uuid" }, "project": { "$ref": "#/$defs/IssueProjectKey" } }
+        },
+        {
+          "required": ["jira_dc_site", "project"],
+          "properties": { "jira_dc_site": { "type": "string", "format": "uri" }, "project": { "$ref": "#/$defs/IssueProjectKey" } }
+        },
+        {
+          "required": ["linear"],
+          "properties": { "linear": { "$ref": "#/$defs/LinearAssignmentScope" } }
+        }
+      ]
+    },
+    "IssueImportChoices": {
+      "type": "array", "maxItems": 128,
+      "description": "GET /api/v1/seats/{id}/issue-imports. Locally eligible addresses only. No issue content or freshness guarantee.",
+      "items": {
+        "$ref": "#/$defs/IssueImportSource",
+        "unevaluatedProperties": false,
+        "required": ["connection", "label", "number"],
+        "properties": {
+          "connection": { "type": "string", "format": "uuid" },
+          "label": { "type": "string" },
+          "number": { "$ref": "#/$defs/IssueAddress" }
+        }
+      }
+    },
+    "IssueImportDraft": {
+      "type": "object", "additionalProperties": false,
+      "description": "Only the reviewer's own words. The server enforces UTF-8 byte limits of 220 for title and 4096 for instructions.",
+      "required": ["seat_id", "connection", "number", "title", "instructions"],
+      "properties": {
+        "seat_id": { "type": "string", "format": "uuid" },
+        "connection": { "type": "string", "format": "uuid" },
+        "number": { "$ref": "#/$defs/IssueAddress" },
+        "title": { "type": "string", "maxLength": 220, "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f-\\u009f]+$" },
+        "instructions": { "type": "string", "maxLength": 4096, "pattern": "^(?=[\\s\\S]*\\S)[^\\u0000-\\u0009\\u000b-\\u001f\\u007f-\\u009f]+$" }
+      }
+    },
+    "IssueImportRequest": {
+      "description": "POST /api/v1/issue-imports. Preview first. Confirm only the reviewed digest, with the same reviewer.",
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["action", "draft"],
+          "properties": {
+            "action": { "const": "preview" },
+            "draft": { "$ref": "#/$defs/IssueImportDraft" }
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["action", "review", "digest"],
+          "properties": {
+            "action": { "const": "confirm" },
+            "review": { "type": "string", "format": "uuid" },
+            "digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+          }
+        }
+      ]
+    },
+    "IssueImportOutcome": {
+      "description": "Successful response from /api/v1/issue-imports. After a lost reply, repeat the same confirmation to recover the original task ID.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/IssueImportSource",
+          "unevaluatedProperties": false,
+          "required": ["status", "review", "digest", "expires_at", "draft", "issue_id", "assignee", "worker"],
+          "properties": {
+            "status": { "const": "review" },
+            "review": { "type": "string", "format": "uuid" },
+            "digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+            "expires_at": { "type": "string", "format": "date-time" },
+            "draft": { "$ref": "#/$defs/IssueImportDraft" },
+            "issue_id": { "type": "string", "minLength": 1 },
+            "assignee": { "type": "string", "minLength": 1 },
+            "worker": { "type": "string", "minLength": 1 }
+          },
+          "if": { "required": ["linear"] },
+          "then": { "properties": { "issue_id": { "format": "uuid" }, "assignee": { "format": "uuid" } } },
+          "else": { "properties": { "issue_id": { "pattern": "^[1-9][0-9]{0,19}$" } } }
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["status", "task_id"],
+          "properties": {
+            "status": { "const": "imported" },
+            "task_id": { "type": "string", "format": "uuid" }
+          }
+        }
+      ]
+    },
+    "GitHubNode": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_+/=-]{1,160}$"
+    },
+    "PullWatchCreate": {
+      "type": "object",
+      "description": "Administrator only. POST /api/v1/pull-watches with an Idempotency-Key. A watch is a read grant to the fixed provider reader.",
+      "additionalProperties": false,
+      "properties": {
+        "seat_id": { "type": "string", "format": "uuid" },
+        "connection": { "type": "string", "format": "uuid" },
+        "repository_id": { "$ref": "#/$defs/GitHubNode" },
+        "target": {
+          "type": "string", "maxLength": 160,
+          "pattern": "^(?!HEAD$)(?!.*\\.\\.)(?!.*(?:\\.|\\.lock)(?:/|$))[A-Za-z0-9][A-Za-z0-9._-]{0,95}(?:/[A-Za-z0-9][A-Za-z0-9._-]{0,95})*$"
+        },
+        "ci_config_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "minimum_approvals": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "github": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "workflow": { "type": "string", "maxLength": 114, "pattern": "^\\.github/workflows/[A-Za-z0-9][A-Za-z0-9._-]*\\.ya?ml$" },
+            "checks": {
+              "type": "array", "minItems": 1, "maxItems": 32,
+              "description": "Names must also be distinct ignoring case, with no surrounding whitespace and at most 128 UTF-8 bytes.",
+              "contains": { "properties": { "kind": { "const": "workflow" } } },
+              "items": {
+                "type": "object",
+                "properties": {
+                  "kind": { "enum": ["workflow", "status"] },
+                  "name": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$" },
+                  "app_id": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+                  "creator_id": { "$ref": "#/$defs/GitHubNode" }
+                },
+                "additionalProperties": false,
+                "required": ["kind", "name"],
+                "if": { "properties": { "kind": { "const": "workflow" } } },
+                "then": { "required": ["app_id"], "not": { "required": ["creator_id"] } },
+                "else": { "required": ["creator_id"], "not": { "required": ["app_id"] } }
+              }
+            }
+          },
+          "required": ["workflow", "checks"]
+        },
+        "webhook_secret": { "type": "string", "writeOnly": true, "pattern": "^[!-~]{32,256}$" }
+      },
+      "required": ["seat_id", "connection", "repository_id", "target", "ci_config_sha256", "minimum_approvals", "github", "webhook_secret"]
+    },
+    "PullWatchBackfill": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "revision": { "type": "integer", "minimum": 1 },
+        "page": { "type": "integer", "minimum": 1, "maximum": 100000 }
+      },
+      "required": ["revision", "page"]
+    },
+    "PullReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One report on one commit. String limits are also enforced in UTF-8 bytes.",
+      "properties": {
+        "summary": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "findings": {
+          "type": "array", "maxItems": 20,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "properties": {
+              "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+              "line": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
+              "file": { "type": "string", "minLength": 1, "maxLength": 500 },
+              "severity": { "enum": ["critical", "high", "medium", "low", "info"] },
+              "detail": { "type": "string", "minLength": 1, "maxLength": 1600 },
+              "recommendation": { "type": "string", "maxLength": 1200 }
+            },
+            "required": ["title", "line", "file", "severity", "detail", "recommendation"]
+          }
+        }
+      },
+      "required": ["summary", "findings"]
+    },
+    "PullReview": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "number": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "state": { "enum": ["queued", "reading", "pending", "blocked", "passed", "unsupported", "fork", "closed", "unavailable"] },
+        "head": { "type": ["string", "null"], "pattern": "^[a-f0-9]{40}$" },
+        "reason": { "type": ["string", "null"] },
+        "checked_at": { "type": ["string", "null"], "format": "date-time" },
+        "next_check_at": { "type": ["string", "null"], "format": "date-time" },
+        "evidence": { "type": ["object", "null"] },
+        "security": {
+          "type": ["object", "null"], "additionalProperties": false,
+          "properties": {
+            "head": { "type": ["string", "null"], "pattern": "^[a-f0-9]{40}$" },
+            "state": { "enum": ["pending", "complete", "manual", "unavailable"] },
+            "checked_at": { "type": ["string", "null"], "format": "date-time" },
+            "reason": { "enum": ["source_policy", "budget", "input_incomplete", "response_incomplete", null] },
+            "report": { "type": ["object", "null"] }
+          },
+          "required": ["head", "state", "checked_at", "report"],
+          "if": { "properties": { "state": { "const": "complete" } } },
+          "then": { "properties": {
+            "head": { "type": "string" }, "checked_at": { "type": "string" },
+            "report": { "$ref": "#/$defs/PullReport" }
+          } }
+        },
+        "usage": {
+          "type": ["object", "null"], "additionalProperties": false,
+          "description": "Only for administrators and owning-team managers. Scoped to this watch, pull number and commit. Unknown spend is not zero.",
+          "properties": {
+            "head": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
+            "reservations": { "type": "integer", "minimum": 1 },
+            "calls": { "type": "integer", "minimum": 0 },
+            "reserved_micros": { "type": "string", "pattern": "^[0-9]+$" },
+            "known_nanos": { "type": ["string", "null"], "pattern": "^[0-9]+$" },
+            "unpriced": { "type": "integer", "minimum": 0 },
+            "estimates": { "type": "integer", "minimum": 0 }
+          },
+          "required": ["head", "reservations", "calls", "reserved_micros", "known_nanos", "unpriced", "estimates"]
+        }
+      },
+      "required": ["number", "state", "head", "reason", "checked_at", "next_check_at", "evidence"]
+    },
+    "Seat": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "name": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$"
+        },
+        "mode": {
+          "enum": [
+            "replay",
+            "shadow",
+            "supervised",
+            "autonomous"
+          ]
+        },
+        "paused": {
+          "type": "boolean"
+        },
+        "release_pending": {
+          "type": "boolean",
+          "description": "The seat is staged until its initial role release has company signoff."
+        },
+        "can_assign": {
+          "type": "boolean",
+          "description": "This caller may currently submit direct requests. Visibility alone does not grant assignment rights."
+        },
+        "disabled": { "type": "boolean" },
+        "control_revision": {
+          "type": "integer", "minimum": 1,
+          "description": "Only supplied for active principals to authorized reviewers. Send as expected_revision when pausing or resuming."
+        },
+        "retired_until": {
+          "type": "string", "format": "date-time",
+          "description": "Administrator view of the archive deadline. It can be in the past. A disabled seat need not have an archive."
+        },
+        "retirement_revision": {
+          "type": "integer", "minimum": 1,
+          "description": "Administrator review version for retirement or paused restore. Absent when restore is unavailable. The operation rechecks eligibility."
+        },
+        "can_review_qualification": { "type": "boolean" },
+        "assignment_queue": { "type": "string", "format": "uuid" },
+        "queue_team": { "type": "string" },
+        "directory_visible": {
+          "type": "boolean",
+          "description": "Only shown to an authorized team owner or administrator. Listing does not imply assignment rights."
+        },
+        "company_requests": {
+          "type": "boolean",
+          "description": "Whether any verified employee can assign work. A directory visibility update never changes this."
+        },
+        "budget_team": {
+          "type": "string", "format": "uuid",
+          "description": "Worker usage navigation for the current owner or administrator. Absent on practice and disabled employees."
+        },
+        "daily_budget_set": {
+          "type": "boolean",
+          "description": "Only returned with budget_team. True includes a deliberate zero limit and does not guarantee room for a model call."
+        },
+        "route_limit": {
+          "type": "integer", "minimum": 0, "maximum": 100,
+          "description": "Only shown to a team owner or administrator for a configurable seat. Zero means automatic assignment is off."
+        },
+        "can_manage_previews": {
+          "type": "boolean",
+          "description": "An administrator can inspect this employee's preview services on a configured installation."
+        },
+        "can_inspect_workspace": {
+          "type": "boolean",
+          "description": "This team owner or administrator can request a current computer status. Checked again on each request."
+        },
+        "can_configure_discovery": {
+          "type": "boolean",
+          "description": "The current human can configure a declared idle-work rule for this seat."
+        },
+        "can_configure_research": {
+          "type": "boolean",
+          "description": "The current human can bind authorized sources to a seat duty."
+        },
+        "role_digest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "role",
+        "mode",
+        "paused",
+        "role_digest"
+      ],
+      "additionalProperties": false
+    },
+    "SeatPage": {
+      "description": "One authorized page from GET /api/v1/seats. Repeat with after=next_after until the cursor is null.",
+      "type": "object",
+      "properties": {
+        "items": { "type": "array", "maxItems": 1000, "items": { "$ref": "#/$defs/Seat" } },
+        "next_after": { "type": ["string", "null"], "format": "uuid" }
+      },
+      "required": ["items", "next_after"],
+      "additionalProperties": false
+    },
+    "QueueSettings": {
+      "description": "PUT /api/v1/seats/{id}/routing as the team owner or administrator. A limit of zero opts out.",
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "expected_revision": { "type": "integer", "minimum": 1 },
+        "max_open": { "type": "integer", "minimum": 0, "maximum": 100 }
+      },
+      "required": ["expected_revision", "max_open"]
+    },
+    "QueueReference": {
+      "description": "POST /api/v1/assignment-queues/{id}/relationship for a private owner or administrator lookup. The code is case-sensitive and belongs to one queue.",
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "kind": { "enum": ["customer", "project"] },
+        "code": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$" }
+      },
+      "required": ["kind", "code"]
+    },
+    "QueueEmployee": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "name": { "type": "string" }
+      },
+      "required": ["id", "name"]
+    },
+    "QueueRelationshipView": {
+      "description": "The current preference and eligible alternatives. A former owner no longer enrolled in this queue is omitted as null. No task, grant, historical evidence or commitment moves with this preference.",
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "queue_id": { "type": "string", "format": "uuid" },
+        "revision": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "owner": { "oneOf": [{ "$ref": "#/$defs/QueueEmployee" }, { "type": "null" }] },
+        "destinations": { "type": "array", "items": { "$ref": "#/$defs/QueueEmployee" } }
+      },
+      "required": ["queue_id", "revision", "owner", "destinations"]
+    },
+    "QueueRelationshipTransfer": {
+      "description": "PUT /api/v1/assignment-queues/{id}/relationship with the exact reference, revision from the last lookup and an offered destination. Returns a fresh QueueRelationshipView.",
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "reference": { "$ref": "#/$defs/QueueReference" },
+        "expected_revision": { "$ref": "#/$defs/QueueRelationshipView/properties/revision" },
+        "destination": { "type": "string", "format": "uuid", "not": { "const": "00000000-0000-0000-0000-000000000000" } }
+      },
+      "required": ["reference", "expected_revision", "destination"]
+    },
+    "QueueRequest": {
+      "description": "POST /api/v1/routed-tasks with an Idempotency-Key. Title and instructions must contain non-whitespace text and fit 220 and 16384 UTF-8 bytes respectively.",
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "queue_id": { "type": "string", "format": "uuid" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 220 },
+        "instructions": { "type": "string", "minLength": 1, "maxLength": 16384 },
+        "reference": { "oneOf": [{ "$ref": "#/$defs/QueueReference" }, { "type": "null" }] }
+      },
+      "required": ["queue_id","title","instructions"]
+    },
+    "SeatSetup": {
+      "description": "Reviewed POST /api/v1/seats with Idempotency-Key. Preserve the exact body and key across retries.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "team_id": { "type": "string", "format": "uuid" },
+        "role": { "$ref": "#/$defs/Seat/properties/role" },
+        "digest": { "$ref": "#/$defs/Seat/properties/role_digest" },
+        "mode": { "enum": ["shadow", "supervised", "autonomous"] },
+        "primary": { "type": "string", "format": "uuid" },
+        "fallback": { "type": ["string", "null"], "format": "uuid" },
+        "bindings": { "type": "array", "maxItems": 128, "uniqueItems": true, "items": { "type": "string", "format": "uuid" } },
+        "company_requests": { "type": "boolean", "default": false },
+        "start_paused": { "type": "boolean", "default": false, "description": "The guided UI selects true initially. Company signoff may independently require a pause." }
+      },
+      "required": ["team_id", "name", "role", "digest", "mode", "primary"],
+      "additionalProperties": false
+    },
+    "SeatSetupReceipt": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "paused": { "type": "boolean" },
+        "release_pending": { "type": "boolean" }
+      },
+      "required": ["id", "paused", "release_pending"],
+      "additionalProperties": false
+    },
+    "DirectoryVisibility": {
+      "type": "object",
+      "description": "POST /api/v1/seats/{id}/directory. Send the observed control_revision as expected_revision for a reviewed change.",
+      "additionalProperties": false,
+      "properties": {
+        "visible": { "type": "boolean" },
+        "expected_revision": { "type": "integer", "minimum": 1 }
+      },
+      "required": ["visible"]
+    },
+    "SeatPause": {
+      "type": "object",
+      "properties": {
+        "paused": { "type": "boolean" },
+        "expected_revision": { "type": "integer", "minimum": 1 }
+      },
+      "required": ["paused"],
+      "additionalProperties": false
+    },
+    "PreviewRegistration": {
+      "type": "object", "additionalProperties": false,
+      "description": "POST /api/v1/preview-services as an administrator. Use a separate TLS hostname for each preview. Only loopback fixtures may use HTTP.",
+      "properties": {
+        "seat": { "type": "string", "format": "uuid" },
+        "host": { "type": "string", "minLength": 1 },
+        "label": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "endpoint": { "type": "string", "format": "uri" },
+        "preview_origin": { "type": "string", "format": "uri" },
+        "console_origin": { "type": "string", "format": "uri" },
+        "max_seconds": { "type": "integer", "minimum": 30, "maximum": 3600 },
+        "daily_viewer_seconds": { "type": ["integer","null"], "minimum": 0, "maximum": 22118400 },
+        "viewers": { "type": "array", "minItems": 1, "maxItems": 256, "uniqueItems": true,
+          "items": { "type": "string", "format": "uuid" } }
+      },
+      "required": ["seat","host","label","endpoint","preview_origin","console_origin","max_seconds","viewers"]
+    },
+    "PreviewViewer": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "name": { "type": "string" }, "enabled": { "type": "boolean" },
+        "shared_name": { "type": "boolean", "description": "Another human account has the same display name." },
+        "reserved": { "type": "boolean", "description": "Currently reserved visit, including an unopened invitation." }
+      },
+      "required": ["id","name"]
+    },
+    "PreviewCandidates": {
+      "description": "GET /api/v1/workspaces/{seat}/preview-viewers?q=... as an administrator.",
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "items": { "type": "array", "maxItems": 12, "items": { "$ref": "#/$defs/PreviewViewer" } },
+        "more": { "type": "boolean" }
+      },
+      "required": ["items","more"]
+    },
+    "PreviewServicePage": {
+      "description": "GET /api/v1/workspaces/{seat}/previews as an administrator. Active services, UTC allowances, no upstream URLs or visit credentials.",
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "hosts": { "type": "array", "items": {
+          "type": "object", "additionalProperties": false,
+          "properties": { "name": { "type": "string" }, "simulated": { "type": "boolean" } },
+          "required": ["name","simulated"]
+        } },
+        "next_after": { "type": ["string","null"], "format": "uuid" },
+        "items": { "type": "array", "maxItems": 10, "items": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "id": { "type": "string", "format": "uuid" }, "label": { "type": "string" },
+            "hostname": { "type": "string" }, "day": { "type": "string", "format": "date" },
+            "max_seconds": { "$ref": "#/$defs/PreviewRegistration/properties/max_seconds" },
+            "daily_viewer_seconds": { "$ref": "#/$defs/PreviewRegistration/properties/daily_viewer_seconds" },
+            "remaining_seconds": { "type": ["integer","null"], "minimum": 0 },
+            "tomorrow_reserved_seconds": { "type": ["integer","null"], "minimum": 0 },
+            "viewers": { "type": "array", "maxItems": 256, "items": {
+              "$ref": "#/$defs/PreviewViewer", "required": ["id","name","enabled","shared_name","reserved"]
+            } }
+          },
+          "required": ["id","label","hostname","day","max_seconds","daily_viewer_seconds","remaining_seconds","tomorrow_reserved_seconds","viewers"]
+        } }
+      },
+      "required": ["hosts","items","next_after"]
+    },
+    "PreviewBudget": {
+      "type": "object", "additionalProperties": false,
+      "description": "GET /api/v1/preview-services/{service}/budget as an administrator. UTC reservations across all viewers. Null means unmetered.",
+      "properties": {
+        "day": { "type": "string", "format": "date" },
+        "daily_viewer_seconds": { "$ref": "#/$defs/PreviewRegistration/properties/daily_viewer_seconds" },
+        "reserved_micros": { "type": ["integer","null"], "minimum": 0, "maximum": 22118400000000 },
+        "next_day_reserved_micros": { "type": ["integer","null"], "minimum": 0, "maximum": 22118400000000 }
+      },
+      "required": ["day","daily_viewer_seconds","reserved_micros","next_day_reserved_micros"]
+    },
+    "WorkspaceHandoff": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "GET /api/v1/workspaces/{seat}/handoff. Admin or owning team owner only. Counts are a current snapshot, not permission to change the employee.",
+      "properties": {
+        "control_revision": { "type": "integer", "minimum": 1 },
+        "open_tasks": { "type": "integer", "minimum": 0 },
+        "open_commitments": { "type": "integer", "minimum": 0 },
+        "pending_effects": { "type": "boolean" },
+        "package_pins": { "type": "integer", "minimum": 0 },
+        "shared_files": { "type": "integer", "minimum": 0 },
+        "preview_services": { "type": "integer", "minimum": 0 },
+        "host_grants": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["control_revision", "open_tasks", "open_commitments", "pending_effects", "package_pins", "shared_files", "preview_services", "host_grants"]
+    },
+    "RetirementReview": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Confirm the exact employee from GET /api/v1/seats. Set expected_revision to retirement_revision. Refresh and review again on conflict.",
+      "properties": {
+        "seat_id": { "$ref": "#/$defs/Seat/properties/id" },
+        "confirm_name": { "$ref": "#/$defs/Seat/properties/name" },
+        "expected_revision": { "$ref": "#/$defs/Seat/properties/retirement_revision" }
+      },
+      "required": ["seat_id", "confirm_name", "expected_revision"]
+    },
+    "ArchiveWorkspace": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "POST /api/v1/workspaces/{seat}/archive as an administrator. Applies to employees with or without a computer.",
+      "properties": {
+        "days": { "type": "integer", "default": 30, "minimum": 1, "maximum": 730 },
+        "review": { "$ref": "#/$defs/RetirementReview" }
+      }
+    },
+    "RestoreWorkspace": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "POST /api/v1/workspaces/{seat}/restore as an administrator. Restores paused. The legacy bodyless request remains supported.",
+      "properties": {
+        "review": { "$ref": "#/$defs/RetirementReview" }
+      }
+    },
+    "EmployeeRequestReceipt": {
+      "description": "GET /api/v1/tasks/{id}/cards/issued/{key}, as the original reviewer. A null ID does not exclude a delayed send. Retry only the original request and UUID.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": { "id": { "type": ["string", "null"], "format": "uuid" } }
+    },
+    "EmployeeRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "instruction", "requested_by", "state", "expires_at"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "instruction": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "requested_by": { "type": "string", "minLength": 1 },
+        "state": { "enum": ["offered", "accepted"] },
+        "expires_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "EmployeeRequestPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "more"],
+      "properties": {
+        "items": { "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/EmployeeRequest" } },
+        "more": { "type": "boolean" }
+      }
+    },
+    "EmployeeResponse": {
+      "description": "POST /api/v1/employee-requests/{id}/respond with a fresh UUID Idempotency-Key. Evidence must have non-whitespace content and fit 2,000 UTF-8 bytes.",
+      "type": "object",
+      "oneOf": [
+        {
+          "properties": { "action": { "const": "accept" } },
+          "required": ["action"], "additionalProperties": false
+        },
+        {
+          "properties": {
+            "action": { "const": "complete" },
+            "evidence": { "type": "string", "minLength": 1, "maxLength": 2000, "pattern": "\\S", "not": { "pattern": "\\u0000" } }
+          },
+          "required": ["action", "evidence"], "additionalProperties": false
+        }
+      ]
+    },
+    "DecisionPage": {
+      "type": "object",
+      "description": "A private page of current human decisions, with no proposals, grants or evidence. Open the task to check the current request.",
+      "additionalProperties": false,
+      "required": ["items", "next_after"],
+      "properties": {
+        "employee_requests": {
+          "description": "Only ordinary requests addressed to the verified employee, on the first unfiltered page.",
+          "type": "array", "minItems": 1, "maxItems": 5, "items": { "$ref": "#/$defs/EmployeeRequest" }
+        },
+        "more_employee_requests": { "const": true },
+        "round_checks": {
+          "description": "Up to three team rounds for this escalation owner, earliest deadline first. Reopen each round for its current status.",
+          "type": "array", "minItems": 1, "maxItems": 3,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["round_id", "outcome", "attention", "due_at"],
+            "properties": {
+              "round_id": { "type": "string", "format": "uuid" },
+              "outcome": { "type": "string", "minLength": 1 },
+              "attention": { "type": "integer", "minimum": 1 },
+              "due_at": { "type": "string", "format": "date-time" }
+            }
+          }
+        },
+        "incoming_handoffs": {
+          "description": "Pending incoming offers on the first unfiltered page for a signed-in receiving owner. Open Handoffs to check current terms and eligibility.",
+          "type": "integer", "minimum": 1
+        },
+        "items": {
+          "type": "array", "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["task_id", "seat_id", "title", "revision", "kind", "requested_at", "due_at"],
+            "properties": {
+              "task_id": { "type": "string", "format": "uuid" },
+              "seat_id": { "type": "string", "format": "uuid" },
+              "title": { "type": "string", "minLength": 1 },
+              "revision": { "type": "integer", "minimum": 1 },
+              "kind": { "enum": ["approve", "reconcile", "verify", "computer"] },
+              "requested_at": { "type": "string", "format": "date-time" },
+              "due_at": { "type": ["string", "null"], "format": "date-time" }
+            }
+          }
+        },
+        "next_after": { "type": ["string", "null"], "pattern": "^[a-f0-9]{64}$" }
+      }
+    },
+    "EmployeeMcpTools": {
+      "description": "GET /api/v1/seats/{id}/mcp-tools. Scope choices, including disabled ones, for a company admin or this employee's team owner. The cursor pages whole servers.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "next_after"],
+      "properties": {
+        "next_after": { "type": ["string", "null"], "format": "uuid" },
+        "items": { "type": "array", "items": { "$ref": "#/$defs/EmployeeMcpTool" } }
+      }
+    },
+    "EmployeeMcpTool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["connection_id", "label", "name", "revision", "require_release_signoff", "bindings"],
+      "properties": {
+        "connection_id": { "type": "string", "format": "uuid" },
+        "label": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$" },
+        "revision": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "require_release_signoff": { "type": "boolean" },
+        "bindings": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "capability", "resource", "include_children", "require_review", "expires_at", "restricted_arguments", "enabled", "can_enable"],
+            "properties": {
+              "id": { "type": "string", "format": "uuid" },
+              "capability": { "$ref": "#/$defs/Effect/properties/capability" },
+              "resource": { "type": "string", "minLength": 1 },
+              "include_children": { "type": "boolean" },
+              "require_review": { "type": "boolean" },
+              "expires_at": { "type": ["string", "null"], "format": "date-time" },
+              "restricted_arguments": { "type": "array", "items": { "type": "string" } },
+              "enabled": { "type": "boolean" },
+              "can_enable": { "type": "boolean", "description": "False for assigned scopes that can only be retained or removed." }
+            }
+          }
+        }
+      }
+    },
+    "EmployeeMcpChange": {
+      "description": "PUT /api/v1/seats/{id}/mcp-tools. Exact replacement of this tool's selected scopes on this connection only. An empty list turns the tool off.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["connection_id", "name", "expected_revision", "enabled_bindings"],
+      "properties": {
+        "connection_id": { "$ref": "#/$defs/EmployeeMcpTool/properties/connection_id" },
+        "name": { "$ref": "#/$defs/EmployeeMcpTool/properties/name" },
+        "expected_revision": { "$ref": "#/$defs/EmployeeMcpTool/properties/revision" },
+        "enabled_bindings": { "type": "array", "maxItems": 128, "uniqueItems": true, "items": { "type": "string", "format": "uuid" } }
+      }
+    },
+    "EmployeeTools": {
+      "description": "Manager view of current connector operations. Not a capability grant or an instruction to execute.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "next_after"],
+      "properties": {
+        "items": {
+          "type": "array", "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "title", "capability", "provider", "effect", "review", "scope", "required_inputs", "optional_inputs", "expires_at"],
+            "properties": {
+              "id": { "type": "string", "format": "uuid" },
+              "title": { "type": "string", "minLength": 1 },
+              "capability": { "$ref": "#/$defs/Effect/properties/capability" },
+              "provider": { "type": "string", "minLength": 1 },
+              "effect": { "enum": ["read", "write"] },
+              "review": { "enum": ["required", "checked_at_use"] },
+              "scope": { "enum": ["exact", "subtree"] },
+              "required_inputs": { "type": "integer", "minimum": 0 },
+              "optional_inputs": { "type": "integer", "minimum": 0 },
+              "expires_at": { "type": ["string", "null"], "format": "date-time" }
+            }
+          }
+        },
+        "next_after": { "type": ["string", "null"], "format": "uuid" }
+      }
+    },
+    "TaskBoard": {
+      "type": "object",
+      "description": "The counts cover the current authorized name and employee selection before the status filter and pagination.",
+      "properties": {
+        "items": { "type": "array", "items": { "$ref": "#/$defs/Task" }, "maxItems": 100 },
+        "next_before": { "type": ["string","null"] },
+        "counts": {
+          "type": "object",
+          "properties": {
+            "all": { "type": "integer", "minimum": 0 },
+            "open": { "type": "integer", "minimum": 0 },
+            "review": { "type": "integer", "minimum": 0 },
+            "done": { "type": "integer", "minimum": 0 }
+          },
+          "required": ["all", "open", "review", "done"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["items", "next_before", "counts"],
+      "additionalProperties": false
+    },
+    "TaskBoardSnapshot": {
+      "description": "GET /api/v1/task-board?snapshot=true. Compare the selection before appending any page.",
+      "type": "object",
+      "properties": {
+        "snapshot": { "$ref": "#/$defs/TaskLanes/properties/snapshot" },
+        "items": { "$ref": "#/$defs/TaskBoard/properties/items" },
+        "next_before": { "$ref": "#/$defs/TaskBoard/properties/next_before" },
+        "counts": {
+          "type": "object",
+          "properties": {
+            "all": { "type": "integer", "minimum": 0 },
+            "open": { "type": "integer", "minimum": 0 },
+            "waiting": { "type": "integer", "minimum": 0, "description": "Waiting tasks only, excluding approvals and uncertain results." },
+            "review": { "type": "integer", "minimum": 0 },
+            "done": { "type": "integer", "minimum": 0, "description": "Done or closed, excluding canceled tasks. Not a count of verified outcomes." },
+            "canceled": { "type": "integer", "minimum": 0 }
+          },
+          "required": ["all", "open", "waiting", "review", "done", "canceled"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["items", "next_before", "counts", "snapshot"],
+      "additionalProperties": false
+    },
+    "TaskLanes": {
+      "description": "One snapshot for GET /api/v1/task-board/lanes. Counts precede status filtering. Each total includes every match in that lane, before pagination.",
+      "type": "object",
+      "required": ["counts", "snapshot", "lanes"],
+      "additionalProperties": false,
+      "properties": {
+        "counts": { "$ref": "#/$defs/TaskBoard/properties/counts" },
+        "snapshot": { "type": "string", "pattern": "^[a-f0-9]{16}$", "description": "Comparison hint for authorized rows across the selection, before column and cursor limits. Never use for authorization." },
+        "lanes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "items": {
+            "type": "object",
+            "required": ["lane", "total", "items", "next_before"],
+            "additionalProperties": false,
+            "properties": {
+              "lane": { "enum": ["queued", "running", "waiting", "review", "finished"] },
+              "total": { "type": "integer", "minimum": 0 },
+              "items": { "type": "array", "items": { "$ref": "#/$defs/Task" }, "maxItems": 50 },
+              "next_before": { "type": ["string", "null"], "pattern": "^[0-9a-f]{48}$" }
+            }
+          }
+        }
+      }
+    },
+    "TaskLanesSnapshot": {
+      "description": "GET /api/v1/task-board/lanes?snapshot=true. Includes separate waiting and canceled totals.",
+      "type": "object",
+      "required": ["counts", "snapshot", "lanes"],
+      "additionalProperties": false,
+      "properties": {
+        "counts": { "$ref": "#/$defs/TaskBoardSnapshot/properties/counts" },
+        "snapshot": { "$ref": "#/$defs/TaskLanes/properties/snapshot" },
+        "lanes": { "$ref": "#/$defs/TaskLanes/properties/lanes" }
+      }
+    },
+    "EmployeeHelp": {
+      "description": "Current help for an authorized reviewer. The first open request expires soonest; otherwise show the newest answered request. A reply is evidence, not a verified outcome.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "state", "expires_at", "pending", "replies"],
+      "properties": {
+        "name": { "type": "string" },
+        "state": { "enum": ["offered", "accepted", "completed"] },
+        "expires_at": { "type": ["string", "null"], "format": "date-time" },
+        "pending": { "type": "integer", "minimum": 0 },
+        "replies": { "type": "integer", "minimum": 0 }
+      },
+      "if": { "properties": { "state": { "const": "completed" } } },
+      "then": { "properties": { "expires_at": { "type": "null" }, "pending": { "const": 0 }, "replies": { "minimum": 1 } } },
+      "else": { "properties": { "expires_at": { "type": "string" }, "pending": { "minimum": 1 } } }
+    },
+    "Task": {
+      "type": "object",
+      "properties": {
+        "employee_help": { "$ref": "#/$defs/EmployeeHelp" },
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "seat_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "title": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "queued",
+            "running",
+            "waiting_approval",
+            "waiting",
+            "needs_reconciliation",
+            "done",
+            "canceled",
+            "closed"
+          ]
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "seat_id",
+        "title",
+        "state",
+        "revision",
+        "created_at",
+        "updated_at"
+      ],
+      "additionalProperties": false
+    },
+    "Commitment": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "seat_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "outcome": {
+          "type": "string"
+        },
+        "due_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "state": {
+          "enum": [
+            "planned",
+            "communicated",
+            "fulfilled",
+            "withdrawn"
+          ]
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "id",
+        "seat_id",
+        "outcome",
+        "due_at",
+        "state",
+        "revision"
+      ],
+      "additionalProperties": false
+    },
+    "CommitmentTasks": {
+      "description": "GET /api/v1/commitments/{id}/tasks?revision=N. A page of linked tasks the current viewer can review, ordered by task ID. Hidden work is not counted.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["commitment_id", "revision", "items", "next_after"],
+      "properties": {
+        "commitment_id": { "type": "string", "format": "uuid" },
+        "revision": { "type": "integer", "minimum": 1 },
+        "items": { "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/Task" } },
+        "next_after": { "type": ["string","null"], "format": "uuid" }
+      }
+    },
+    "CommitmentBoard": {
+      "description": "GET /api/v1/commitment-board. Counts and upcoming share the page's owner, optional task, search, access and as_of, independent of status and cursor.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "next_after", "counts", "upcoming", "as_of"],
+      "properties": {
+        "items": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/Commitment" } },
+        "round_links": {
+          "description": "Only for current task reviewers. A summary for a round managed by this task or for one of its named assignments, limited to commitments on this page. Assignment coverage is not proof that the promise was fulfilled.",
+          "type": "array", "minItems": 1, "maxItems": 100, "uniqueItems": true,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["commitment_id", "round_id", "assignment", "expected", "verified", "attention", "missed"],
+            "properties": {
+              "commitment_id": { "type": "string", "format": "uuid" },
+              "round_id": { "type": "string", "format": "uuid" },
+              "assignment": { "type": "boolean" },
+              "expected": { "type": "integer", "minimum": 1, "maximum": 32 },
+              "verified": { "type": "integer", "minimum": 0, "maximum": 32 },
+              "attention": { "type": "integer", "minimum": 0, "maximum": 32 },
+              "missed": { "type": "boolean" }
+            }
+          }
+        },
+        "next_after": { "type": ["string", "null"], "pattern": "^[0-9a-f]{48}$" },
+        "as_of": { "type": "string", "format": "date-time" },
+        "upcoming": {
+          "type": "array", "maxItems": 3,
+          "items": {
+            "$ref": "#/$defs/Commitment",
+            "properties": { "state": { "enum": ["planned", "communicated"] } }
+          }
+        },
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["all", "open", "late", "ended"],
+          "properties": {
+            "all": { "type": "integer", "minimum": 0 },
+            "open": { "type": "integer", "minimum": 0 },
+            "late": { "type": "integer", "minimum": 0 },
+            "ended": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    },
+    "Target": {
+      "type": "object",
+      "properties": {
+        "connection": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "resource": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 384
+        }
+      },
+      "required": [
+        "connection",
+        "resource"
+      ],
+      "additionalProperties": false
+    },
+    "Effect": {
+      "type": "object",
+      "properties": {
+        "capability": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$"
+        },
+        "target": {
+          "$ref": "#/$defs/Target"
+        },
+        "arguments": {
+          "type": "object",
+          "maxProperties": 64
+        }
+      },
+      "required": [
+        "capability",
+        "target",
+        "arguments"
+      ],
+      "additionalProperties": false
+    },
+    "CapabilityGrant": {
+      "type": "object",
+      "properties": {
+        "capability": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$"
+        },
+        "connection": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "resource": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 384
+        },
+        "include_children": {
+          "type": "boolean"
+        },
+        "require_review": {
+          "type": "boolean"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "arguments": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1
+          }
+        }
+      },
+      "required": [
+        "capability",
+        "connection",
+        "resource"
+      ],
+      "additionalProperties": false
+    },
+    "ActionProposal": {
+      "type": "object",
+      "properties": {
+        "requires_session_proof": {
+          "type": "boolean",
+          "description": "The reviewer must verify this sign-in in Work Desk. Omitted when not required."
+        },
+        "role_draft": {
+          "type": "boolean",
+          "description": "The role supplied literal public GitHub issue text for an eligible assignment. Team queue, Slack and Teams each require a separate opt-in. Exact human approval is still required."
+        },
+        "github_issue": {
+          "type": "boolean",
+          "description": "A selected, review-only proposal to create an issue on the registered GitHub connection."
+        },
+        "github_comment": {
+          "type": "boolean",
+          "description": "A GitHub Issues comment, identified by its registered connection and capability."
+        },
+        "connection_label": {
+          "type": "string",
+          "description": "Current display label from the authorized team or company connection. The exact effect is bound to the immutable connection ID."
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "effect": {
+          "$ref": "#/$defs/Effect"
+        }
+      },
+      "required": [
+        "id",
+        "digest",
+        "effect"
+      ],
+      "additionalProperties": false
+    },
+    "ProposalReview": {
+      "description": "GET /api/v1/tasks/{id}/review. A protected decision exposes only the task ID and handoff status, without a proposal or digest.",
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["status", "task_id"],
+          "properties": {
+            "status": { "const": "work_desk" },
+            "task_id": { "type": "string", "format": "uuid" }
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["status", "task_id", "proposal_id", "digest", "connection_label", "effect"],
+          "properties": {
+            "status": { "const": "pending" },
+            "task_id": { "type": "string", "format": "uuid" },
+            "proposal_id": { "$ref": "#/$defs/ActionProposal/properties/id" },
+            "digest": { "$ref": "#/$defs/ActionProposal/properties/digest" },
+            "connection_label": { "type": ["string", "null"] },
+            "effect": { "$ref": "#/$defs/Effect" }
+          }
+        }
+      ]
+    },
+    "Approval": {
+      "type": "object",
+      "properties": {
+        "digest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "digest"
+      ],
+      "additionalProperties": false
+    },
+    "Receipt": {
+      "type": "object",
+      "properties": {
+        "recorded_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Time OpenEmployee recorded the receipt. Distinct from upstream creation, update or observation times."
+        },
+        "public_search": {
+          "type": "boolean",
+          "description": "The verified public search used the provider and connection identified in this receipt."
+        },
+        "zendesk_reply": {
+          "type": "boolean",
+          "description": "A verified Zendesk public ticket comment. This does not establish notification or customer receipt."
+        },
+        "github_issue": {
+          "type": "boolean",
+          "description": "The confirmed action used the GitHub issue creation operation."
+        },
+        "github_comment": {
+          "type": "boolean",
+          "description": "The confirmed action used the GitHub Issues comment operation."
+        },
+        "attempt_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "can_restore_review": {
+          "type": "boolean",
+          "description": "The current owner may open the separate correction review for this confirmed Confluence marker."
+        },
+        "evidence": {}
+      },
+      "required": [
+        "attempt_id",
+        "verified",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "OutcomeReview": {
+      "type": "object",
+      "properties": {
+        "check": {
+          "description": "Current reviewer's check of the proposed outcome. Counts apply only to the exact supporting records. Confirmation repeats the checks independently.",
+          "oneOf": [
+            {
+              "type":"object", "additionalProperties":false,
+              "properties":{
+                "status":{"const":"ready"},
+                "receipts":{"type":"integer","minimum":0,"maximum":16},
+                "runs":{"type":"integer","minimum":0,"maximum":16},
+                "handoffs":{"type":"integer","minimum":0,"maximum":16}
+              },
+              "required":["status","receipts","runs","handoffs"]
+            },
+            {
+              "type":"object", "additionalProperties":false,
+              "properties":{"status":{"enum":["proof_unavailable","delivery_pending","review_unavailable"]}},
+              "required":["status"]
+            }
+          ]
+        },
+        "report": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "reviewed_by": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "report",
+        "evidence",
+        "reviewed_by"
+      ],
+      "additionalProperties": false
+    },
+    "ResearchBriefInput": {
+      "type": "object",
+      "description": "Complete input of a read-only assignment. A calculation is bound to the assigned seat and the requester's confirmed receipt.",
+      "properties": {
+        "research_brief": { "$ref": "#/$defs/ResearchBriefRequest" },
+        "knowledge_citations": {
+          "type": "array", "maxItems": 6, "uniqueItems": true,
+          "items": { "type": "string", "format": "uuid" }
+        },
+        "reviewed_calculation": {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "format": "uuid" },
+            "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+            "seat_id": { "type": "string", "format": "uuid" }
+          },
+          "required": ["id", "digest", "seat_id"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["research_brief"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "required": ["reviewed_calculation"] },
+          "then": { "not": { "required": ["knowledge_citations"] } },
+          "else": {
+            "properties": {
+              "research_brief": {
+                "properties": {
+                  "field_specs": {
+                    "additionalProperties": { "properties": { "support": { "not": { "const": "calculation" } } } }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "anyOf": [{ "required": ["knowledge_citations"] }, { "required": ["reviewed_calculation"] }] },
+          "then": { "properties": { "research_brief": { "properties": { "review_packet": { "const": false } } } } }
+        }
+      ]
+    },
+    "ResearchOperation": {
+      "type": "object",
+      "description": "A requester-selected operation on two distinct checked input fields. Add and subtract may specify the exact unit required on both labeled source numbers. No conversion or mixed units. Days between means the signed calendar difference from left to right.",
+      "properties": {
+        "operator": { "enum": ["add", "subtract", "multiply", "divide", "days_between"] },
+        "unit": { "$ref": "#/$defs/ResearchSourceUnit" },
+        "left": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$" },
+        "right": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$" },
+        "places": { "type": "integer", "minimum": 0, "maximum": 18 }
+      },
+      "required": ["operator", "left", "right", "places"],
+      "dependentSchemas": {
+        "unit": { "properties": { "operator": { "enum": ["add", "subtract"] } } }
+      },
+      "if": { "properties": { "operator": { "const": "days_between" } } },
+      "then": { "properties": { "places": { "const": 0 } } }
+    },
+    "ResearchField": {
+      "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$"
+    },
+    "ResearchCitedPair": {
+      "description": "One-based positions in the finding's citation list. No decision about which record applies.",
+      "type": "array", "minItems": 2, "maxItems": 2, "uniqueItems": true,
+      "items": { "type": "integer", "minimum": 1, "maximum": 8 }
+    },
+    "ResearchAdditionalRecord": {
+      "type": "object",
+      "description": "A one-based citation in the finding and a separate record shown on that call but not cited by the worker. Recheck current access before opening either.",
+      "properties": {
+        "cited": { "type": "integer", "minimum": 1, "maximum": 8 },
+        "other": { "type": "string", "format": "uuid" }
+      },
+      "required": ["cited", "other"],
+      "additionalProperties": false
+    },
+    "ResearchGap": {
+      "description": "A bounded explanation for an incomplete private brief. Names and line requirements come from the request, never from internal passage labels or rejected values.",
+      "type": "object",
+      "oneOf": [
+        {
+          "properties": {
+            "stage": { "const": "calculation" },
+            "reason": { "const": "percentage_unit_missing" }
+          },
+          "required": ["stage", "reason"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "stage": { "const": "evidence" },
+            "reason": { "const": "source_access_changed" }
+          },
+          "required": ["stage", "reason"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "stage": { "const": "evidence" },
+            "reason": { "enum": ["value_unresolved", "support_insufficient"] },
+            "field": { "$ref": "#/$defs/ResearchField" },
+            "line_check": {
+              "type": "object",
+              "description": "One intact cited source. The requested label and optional unit could not be verified on that line. No observed value or claim about why the worker abstained.",
+              "properties": {
+                "label": { "$ref": "#/$defs/ResearchSourceLabel" },
+                "unit": { "$ref": "#/$defs/ResearchSourceUnit" },
+                "issue": { "enum": ["missing", "blank", "repeated", "malformed", "different"] }
+              },
+              "required": ["label", "issue"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["stage", "reason", "field"],
+          "if": { "required": ["line_check"] },
+          "then": { "properties": { "reason": { "const": "value_unresolved" } } },
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "stage": { "const": "evidence" },
+            "reason": { "const": "values_differ" },
+            "field": { "$ref": "#/$defs/ResearchField" },
+            "sources": { "$ref": "#/$defs/ResearchCitedPair" }
+          },
+          "required": ["stage", "reason", "field", "sources"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "stage": { "const": "evidence" },
+            "reason": { "const": "other_record_differs" },
+            "field": { "$ref": "#/$defs/ResearchField" },
+            "sources": { "$ref": "#/$defs/ResearchAdditionalRecord" }
+          },
+          "required": ["stage", "reason", "field", "sources"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "stage": { "const": "calculation" },
+            "reason": { "enum": ["missing_input", "same_source_number", "incompatible_units", "zero_divisor"] },
+            "field": { "$ref": "#/$defs/ResearchField" },
+            "inputs": {
+              "type": "array", "minItems": 1, "maxItems": 2, "uniqueItems": true,
+              "items": { "$ref": "#/$defs/ResearchField" }
+            }
+          },
+          "required": ["stage", "reason", "field", "inputs"],
+          "allOf": [
+            {
+              "if": { "properties": { "reason": { "const": "zero_divisor" } } },
+              "then": { "properties": { "inputs": { "maxItems": 1 } } }
+            },
+            {
+              "if": { "properties": { "reason": { "enum": ["same_source_number", "incompatible_units"] } } },
+              "then": { "properties": { "inputs": { "minItems": 2 } } }
+            }
+          ],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "stage": { "const": "disposition" },
+            "reason": { "enum": ["record_required", "other_entry", "draft_only"] },
+            "field": { "$ref": "#/$defs/ResearchField" }
+          },
+          "required": ["stage", "reason", "field"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "stage": { "const": "disposition" },
+            "reason": { "const": "completion_required" },
+            "field": { "$ref": "#/$defs/ResearchField" },
+            "status_issue": {
+              "description": "Only for a complete, current business record matching this field's cited reference. No recorded value or source text.",
+              "enum": ["missing", "repeated", "malformed", "blank", "different"]
+            }
+          },
+          "required": ["stage", "reason", "field"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "stage": { "const": "disposition" },
+            "reason": { "const": "completion_differs" },
+            "field": { "$ref": "#/$defs/ResearchField" },
+            "sources": {
+              "oneOf": [
+                { "$ref": "#/$defs/ResearchCitedPair" },
+                { "$ref": "#/$defs/ResearchAdditionalRecord" }
+              ]
+            }
+          },
+          "required": ["stage", "reason", "field", "sources"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "stage": { "const": "processor" },
+            "reason": { "enum": ["model_unavailable", "model_not_started"] }
+          },
+          "required": ["stage", "reason"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ResearchPurpose": {
+      "type": "object",
+      "description": "Draft requests never claim completion. A reconciliation requires a named input with verbatim support from a current business record. The server checks the reference to field_specs.",
+      "oneOf": [
+        {
+          "properties": { "kind": { "const": "draft" } },
+          "required": ["kind"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "kind": { "const": "reconcile" },
+            "outcome_field": { "$ref": "#/$defs/ResearchField" },
+            "completion": {
+              "type": "object",
+              "description": "Require a second exact, unique labeled line on the outcome record. The server requires a distinct source_label on the verbatim outcome and limits both strings to 120 UTF-8 bytes each.",
+              "properties": {
+                "label": { "$ref": "#/$defs/ResearchSourceLabel" },
+                "equals": {
+                  "description": "The full status value, at most 120 UTF-8 bytes. Check the encoded byte length as well as maxLength when validating non-ASCII text.",
+                  "type": "string", "minLength": 1, "maxLength": 120,
+                  "pattern": "^(?!\\s)(?!.*\\s$)[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+                }
+              },
+              "required": ["label", "equals"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["kind", "outcome_field"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ResearchSourceLabel": {
+      "description": "Exact label without the colon, at most 120 UTF-8 bytes. The server checks encoded bytes; maxLength counts characters.",
+      "type": "string", "minLength": 1, "maxLength": 120,
+      "pattern": "^(?!\\s)(?!.*\\s$)[^:\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+    },
+    "ResearchSourceUnit": {
+      "type": "string", "minLength": 1, "maxLength": 32,
+      "description": "Exact case-sensitive unit after a quantity. The server requires alphabetic characters only and at most 32 UTF-8 bytes. No unit conversion."
+    },
+    "ResearchBriefRequest": {
+      "type": "object",
+      "description": "The research_brief member of a task input. A read-only request for a private finding. The server also validates byte limits and requires every field_specs key to be a requested field.",
+      "properties": {
+        "review_packet": {
+          "type": "boolean", "default": false,
+          "description": "Include eligible small published case files before the first model call. Cannot be combined with assigned citations or a reviewed calculation."
+        },
+        "question": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "purpose": { "$ref": "#/$defs/ResearchPurpose" },
+        "fields": {
+          "type": "array", "minItems": 1, "maxItems": 24, "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$" }
+        },
+        "derived": {
+          "type": "object", "maxProperties": 8,
+          "description": "Additional result names, distinct from fields. The server checks 24 total fields maximum, source_number operands for arithmetic and verbatim date operands for days_between. The model cannot supply the result.",
+          "propertyNames": { "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$" },
+          "additionalProperties": { "$ref": "#/$defs/ResearchOperation", "unevaluatedProperties": false }
+        },
+        "field_specs": {
+          "type": "object", "maxProperties": 24,
+          "propertyNames": { "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$" },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "kind": { "enum": ["text", "record_id", "date", "time", "integer", "number", "boolean"] },
+              "description": { "type": ["string", "null"], "minLength": 1, "maxLength": 512 },
+              "source_unit": {
+                "description": "Optional printed unit on a labeled quantity. Only add or subtract two such fields with the same explicitly specified result unit.",
+                "anyOf": [{ "$ref": "#/$defs/ResearchSourceUnit" }, { "type": "null" }]
+              },
+              "source_label": {
+                "description": "Optional exact label before the colon of one complete source line. Verbatim or source_number only. Up to 120 UTF-8 bytes; no surrounding whitespace, colons or controls.",
+                "anyOf": [{ "$ref": "#/$defs/ResearchSourceLabel" }, { "type": "null" }]
+              },
+              "support": {
+                "enum": ["verbatim", "source_number", "calculation", null],
+                "description": "Optional check. Verbatim requires a literal match. Source_number requires exactly one complete matching quantity in a selected cited passage. Calculation requires an attached reviewed calculation: text for its decimal display, integer or number for an exact unrounded result, boolean for a comparison. Omit or set null for standard checks."
+              }
+            },
+            "required": ["kind"],
+            "if": { "required": ["source_label"], "properties": { "source_label": { "type": "string" } } },
+            "then": { "required": ["support"], "properties": { "support": { "enum": ["verbatim", "source_number"] } } },
+            "allOf": [{
+              "if": { "required": ["source_unit"], "properties": { "source_unit": { "type": "string" } } },
+              "then": { "required": ["source_label", "support"], "properties": {
+                "source_label": { "type": "string" }, "support": { "const": "source_number" }
+              } }
+            }],
+            "anyOf": [
+              { "properties": { "support": { "type": "null" } } },
+              { "properties": { "support": { "const": "verbatim" }, "kind": { "enum": ["text", "record_id", "date", "time"] } } },
+              { "properties": { "support": { "const": "source_number" }, "kind": { "enum": ["integer", "number"] } } },
+              { "properties": { "support": { "const": "calculation" }, "kind": { "enum": ["text", "integer", "number", "boolean"] } } }
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["question", "fields"],
+      "if": {
+        "required": ["purpose"],
+        "properties": { "purpose": { "properties": { "kind": { "const": "reconcile" } } } }
+      },
+      "then": { "required": ["field_specs"], "properties": { "field_specs": { "minProperties": 1 } } },
+      "additionalProperties": false
+    },
+    "TaskFollowUp": {
+      "type": "object",
+      "description": "Fresh assignment to the employee shown on the original request. Only the new text is supplied as worker input.",
+      "properties": {
+        "revision": { "$ref": "#/$defs/Task/properties/revision" },
+        "seat_id": { "$ref": "#/$defs/Task/properties/seat_id" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 220, "description": "Up to 220 UTF-8 bytes." },
+        "instructions": { "type": "string", "minLength": 1, "maxLength": 16384, "description": "Up to 16384 UTF-8 bytes." },
+        "conflicting_evidence": { "type": "boolean", "description": "A reported discrepancy, not a verified reversal." }
+      },
+      "required": ["revision", "seat_id", "title", "instructions", "conflicting_evidence"],
+      "additionalProperties": false
+    },
+    "TaskRequestActions": {
+      "type": "object",
+      "properties": {
+        "edit": { "type": "boolean" },
+        "cancel": { "type": "boolean" },
+        "close": { "type": "boolean" },
+        "follow_up": { "type": "boolean" },
+        "next_before": { "type": "string", "format": "uuid", "description": "Cursor for earlier visible follow-ups, omitted when there are no more." },
+        "links": {
+          "type": "array", "maxItems": 6,
+          "description": "The independently readable original, if any, then the most recent permitted follow-ups.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "original": { "type": "boolean" },
+              "task_id": { "$ref": "#/$defs/Task/properties/id" },
+              "state": { "$ref": "#/$defs/Task/properties/state" },
+              "conflicting_evidence": { "type": "boolean" }
+            },
+            "required": ["original", "task_id", "state", "conflicting_evidence"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["edit", "cancel", "close", "follow_up", "links"],
+      "additionalProperties": false
+    },
+    "TaskFollowUpPage": {
+      "type": "object",
+      "description": "GET /api/v1/tasks/{id}/follow-ups?before={next_before}. Older permitted links, newest first.",
+      "properties": {
+        "links": { "$ref": "#/$defs/TaskRequestActions/properties/links" },
+        "next_before": { "type": ["string", "null"], "format": "uuid" }
+      },
+      "required": ["links", "next_before"],
+      "additionalProperties": false
+    },
+    "TaskModelRecovery": {
+      "description": "GET /api/v1/tasks/{id}/model-recovery. Reviewer-only inspection of one live task. Exactly one of alternative or blocked is non-null. POST /restart-model rechecks all conditions before changing the pin.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task_id", "revision", "current", "alternative", "blocked"],
+      "properties": {
+        "task_id": { "type": "string", "format": "uuid" },
+        "revision": { "type": "integer", "minimum": 1 },
+        "current": { "$ref": "#/$defs/TaskRecoveryProfile" },
+        "alternative": {
+          "anyOf": [
+            { "type": "null" },
+            {
+              "$ref": "#/$defs/TaskRecoveryProfile",
+              "properties": { "kind": { "enum": ["primary", "backup"] } }
+            }
+          ]
+        },
+        "blocked": { "enum": [null, "checkpoint", "handoff", "not_configured", "unavailable", "replay_required", "access"] }
+      },
+      "oneOf": [
+        { "properties": { "alternative": { "type": "object" }, "blocked": { "type": "null" } } },
+        { "properties": { "alternative": { "type": "null" }, "blocked": { "type": "string" } } }
+      ]
+    },
+    "TaskRecoveryProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "kind"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 160, "description": "Operator-configured display label, up to 160 UTF-8 bytes." },
+        "kind": { "enum": ["primary", "backup", "previous"] }
+      }
+    },
+    "SupportConfirmation": {
+      "description": "POST /api/v1/tasks/{case}/support-review. A current reviewer must independently check the sender and ticket and confirm the reply states that the fix worked. Never authorizes an external action or closes either task.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mail_task", "digest", "checked_sender_and_case", "confirmed_fix"],
+      "properties": {
+        "mail_task": { "type": "string", "format": "uuid" },
+        "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "checked_sender_and_case": { "const": true },
+        "confirmed_fix": { "const": true }
+      }
+    },
+    "SupportReview": {
+      "description": "Private GET or POST /api/v1/tasks/{case}/support-review. An open case's latest verified Zendesk observation and a same-seat Inbox candidate, never automatic proof of sender identity. Use message.task_id as the before cursor if older is true. Only an explicit current human review supplies checked_at.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["case_task", "revision", "ticket", "message", "older", "digest", "checked_at"],
+      "properties": {
+        "case_task": { "type": "string", "format": "uuid" },
+        "revision": { "type": "integer", "minimum": 1 },
+        "older": { "type": "boolean" },
+        "checked_at": { "type": ["null", "string"], "format": "date-time" },
+        "digest": { "type": ["null", "string"], "pattern": "^[0-9a-f]{64}$" },
+        "ticket": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["connection", "label", "attempt", "organization", "number", "status", "updated_at", "observed_at"],
+          "properties": {
+            "connection": { "type": "string", "format": "uuid" },
+            "attempt": { "type": "string", "format": "uuid" },
+            "label": { "type": "string" },
+            "organization": { "type": "string", "pattern": "^[1-9][0-9]*$" },
+            "number": { "type": "string", "pattern": "^[1-9][0-9]*$" },
+            "status": { "enum": ["new", "open", "pending", "hold", "solved", "closed"] },
+            "updated_at": { "type": "string", "format": "date-time" },
+            "observed_at": { "type": "string", "format": "date-time" }
+          }
+        },
+        "message": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["task_id", "mailbox", "subject", "unverified_sender", "received_at", "excerpt"],
+          "properties": {
+            "task_id": { "type": "string", "format": "uuid" },
+            "mailbox": { "type": "string" },
+            "subject": { "type": "string" },
+            "unverified_sender": { "type": "string" },
+            "received_at": { "type": "string", "format": "date-time" },
+            "excerpt": { "type": "string" }
+          }
+        }
+      }
+    },
+    "UsageExport": {
+      "description": "GET /api/v1/usage?export=true with explicit from/to and optional report filters. A complete single-statement snapshot. Requests above the limit return 422 instead of a partial file.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["selection", "totals", "lines"],
+      "properties": {
+        "selection": { "$ref": "#/$defs/UsageExportSelection" },
+        "totals": { "$ref": "#/$defs/UsageExportTotals" },
+        "lines": { "type": "array", "maxItems": 5000, "items": { "$ref": "#/$defs/UsageExportLine" } }
+      }
+    },
+    "UsageExportSelection": {
+      "description": "Exact applied model usage selection. Dates are inclusive UTC dispatch days. Null team means a company report with no seat or task identifiers.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to", "team", "seat", "profile", "attribution", "purpose", "cost", "missing", "over", "failed"],
+      "properties": {
+        "from": { "type": "string", "format": "date" },
+        "to": { "type": "string", "format": "date" },
+        "team": { "type": ["string", "null"], "format": "uuid" },
+        "seat": { "type": ["string", "null"], "format": "uuid" },
+        "profile": { "type": ["string", "null"], "format": "uuid" },
+        "attribution": { "enum": ["worker", "shared", null] },
+        "purpose": { "type": ["string", "null"], "pattern": "^[a-z][a-z_]*$" },
+        "cost": { "enum": ["reported", "estimate", "free", "unknown", null] },
+        "missing": { "enum": ["pending", "tokens", "price", null] },
+        "over": { "type": "boolean" },
+        "failed": { "type": "boolean" }
+      }
+    },
+    "UsageExportTotals": {
+      "description": "Exact sums over dispatched calls only. Pending includes any early prices. Finished unpriced requests exclude pending requests. Reservation subtotals are not additional charges.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["calls", "failed", "pending", "finished_unpriced", "metered", "reported_calls", "estimated_calls", "free_calls", "reported_nanos", "estimated_nanos", "reserved_micros", "pending_reserved_micros", "unpriced_reserved_micros"],
+      "properties": {
+        "calls": { "type": "integer", "minimum": 0, "maximum": 5000 },
+        "failed": { "type": "integer", "minimum": 0, "maximum": 5000 },
+        "pending": { "type": "integer", "minimum": 0, "maximum": 5000 },
+        "finished_unpriced": { "type": "integer", "minimum": 0, "maximum": 5000 },
+        "metered": { "type": "integer", "minimum": 0, "maximum": 5000 },
+        "reported_calls": { "type": "integer", "minimum": 0, "maximum": 5000 },
+        "estimated_calls": { "type": "integer", "minimum": 0, "maximum": 5000 },
+        "free_calls": { "type": "integer", "minimum": 0, "maximum": 5000 },
+        "reported_nanos": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,37})$" },
+        "estimated_nanos": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,37})$" },
+        "reserved_micros": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,37})$" },
+        "pending_reserved_micros": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,37})$" },
+        "unpriced_reserved_micros": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,37})$" }
+      }
+    },
+    "UsageExportLine": {
+      "description": "One scoped attempt. Company reports always have a null seat_id. Token counts, reserved microdollars and cost nanodollars use decimal strings. Null is unknown, never a measured zero.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["usage_id", "day", "profile_id", "seat_id", "attribution", "purpose", "status", "reserved_micros", "cost_source", "cost_nanos", "input_tokens", "output_tokens", "cached_tokens", "reasoning_tokens"],
+      "properties": {
+        "usage_id": { "type": "string", "format": "uuid" },
+        "day": { "type": "string", "format": "date" },
+        "profile_id": { "type": "string", "format": "uuid" },
+        "seat_id": { "type": ["string", "null"], "format": "uuid" },
+        "attribution": { "enum": ["worker", "shared"] },
+        "purpose": { "type": "string", "pattern": "^[a-z][a-z_]*$" },
+        "status": { "enum": ["pending", "success", "invalid", "unavailable", "rejected"] },
+        "reserved_micros": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,37})$" },
+        "cost_source": { "enum": ["reported", "estimate", "free", null] },
+        "cost_nanos": { "type": ["string", "null"], "pattern": "^(0|[1-9][0-9]{0,37})$" },
+        "input_tokens": { "type": ["string", "null"], "pattern": "^(0|[1-9][0-9]{0,37})$" },
+        "output_tokens": { "type": ["string", "null"], "pattern": "^(0|[1-9][0-9]{0,37})$" },
+        "cached_tokens": { "type": ["string", "null"], "pattern": "^(0|[1-9][0-9]{0,37})$" },
+        "reasoning_tokens": { "type": ["string", "null"], "pattern": "^(0|[1-9][0-9]{0,37})$" }
+      }
+    },
+    "UsageStatement": {
+      "description": "GET /api/v1/usage?statement=true with profile, from and to and optional team. One exact daily aggregate per UTC dispatch day, including days without requests. No other filters or pagination. This record contains only local information. The browser does not send provider statement contents.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to", "team", "profile", "days"],
+      "properties": {
+        "from": { "type": "string", "format": "date" },
+        "to": { "type": "string", "format": "date" },
+        "team": { "type": ["string", "null"], "format": "uuid" },
+        "profile": { "type": "string", "format": "uuid" },
+        "days": { "type": "array", "minItems": 1, "maxItems": 90, "items": { "$ref": "#/$defs/UsageStatementDay" } }
+      }
+    },
+    "UsageStatementLines": {
+      "description": "GET /api/v1/usage?statement=true&lines=true with profile, from and to and optional team. One complete authorized snapshot, not a page. Example identifiers are internal usage IDs, never provider credentials or client request identifiers. More than 5000 calls requires a narrower period.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to", "team", "profile", "count", "lines"],
+      "properties": {
+        "from": { "type": "string", "format": "date" },
+        "to": { "type": "string", "format": "date" },
+        "team": { "type": ["string", "null"], "format": "uuid" },
+        "profile": { "type": "string", "format": "uuid" },
+        "count": { "type": "integer", "minimum": 0, "maximum": 5000 },
+        "lines": { "type": "array", "maxItems": 5000, "items": { "$ref": "#/$defs/UsageStatementLine" } }
+      }
+    },
+    "UsageStatementLine": {
+      "description": "One local attempt and its UTC dispatch day. Counts and nanodollars are decimal integer strings or null for unknown values. Pending attempts may have measured charges.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["usage_id", "day", "status", "cost_source", "cost_nanos", "input_tokens", "cached_tokens", "output_tokens", "reasoning_tokens"],
+      "properties": {
+        "usage_id": { "type": "string", "format": "uuid" },
+        "day": { "type": "string", "format": "date" },
+        "status": { "enum": ["pending", "success", "invalid", "unavailable", "rejected"] },
+        "cost_source": { "enum": ["reported", "estimate", "free", null] },
+        "cost_nanos": { "type": ["string", "null"], "pattern": "^(0|[1-9][0-9]*)$" },
+        "input_tokens": { "type": ["string", "null"], "pattern": "^(0|[1-9][0-9]*)$" },
+        "cached_tokens": { "type": ["string", "null"], "pattern": "^(0|[1-9][0-9]*)$" },
+        "output_tokens": { "type": ["string", "null"], "pattern": "^(0|[1-9][0-9]*)$" },
+        "reasoning_tokens": { "type": ["string", "null"], "pattern": "^(0|[1-9][0-9]*)$" }
+      }
+    },
+    "UsageStatementDay": {
+      "description": "Token totals are decimal integer strings, null if any attempt lacks the count. Cached input and reasoning output are subsets. Reported and estimated amounts are exact USD nanodollar subtotals, excluding unpriced calls. Pending and unpriced can overlap.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["day", "calls", "pending", "unpriced", "reported_calls", "estimated_calls", "free_calls", "reported_nanos", "estimated_nanos", "input_tokens", "cached_tokens", "output_tokens", "reasoning_tokens"],
+      "properties": {
+        "day": { "type": "string", "format": "date" },
+        "calls": { "type": "integer", "minimum": 0 },
+        "pending": { "type": "integer", "minimum": 0 },
+        "unpriced": { "type": "integer", "minimum": 0 },
+        "reported_calls": { "type": "integer", "minimum": 0 },
+        "estimated_calls": { "type": "integer", "minimum": 0 },
+        "free_calls": { "type": "integer", "minimum": 0 },
+        "reported_nanos": { "type": "string", "pattern": "^(0|[1-9][0-9]*)$" },
+        "estimated_nanos": { "type": "string", "pattern": "^(0|[1-9][0-9]*)$" },
+        "input_tokens": { "type": ["string", "null"], "pattern": "^(0|[1-9][0-9]*)$" },
+        "cached_tokens": { "type": ["string", "null"], "pattern": "^(0|[1-9][0-9]*)$" },
+        "output_tokens": { "type": ["string", "null"], "pattern": "^(0|[1-9][0-9]*)$" },
+        "reasoning_tokens": { "type": ["string", "null"], "pattern": "^(0|[1-9][0-9]*)$" }
+      }
+    },
+    "UsageCoverage": {
+      "description": "GET /api/v1/usage coverage for the entire authorized, filtered selection of dispatched calls, independent of pagination. Reservation amounts are exact microdollar ceilings, not charges. Pending and finished unpriced requests are separate. Missing price and token counts on finished calls can overlap. Optional missing=price, missing=tokens or missing=pending restricts all request metrics; today's budget ignores these filters.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reserved_micros": { "type": "string", "pattern": "^(0|[1-9][0-9]*)$" },
+        "pending_reserved_micros": { "type": "string", "pattern": "^(0|[1-9][0-9]*)$" },
+        "unpriced_reserved_micros": { "type": "string", "pattern": "^(0|[1-9][0-9]*)$" },
+        "finished_unpriced": { "type": "integer", "minimum": 0 },
+        "finished_unmetered": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["reserved_micros", "pending_reserved_micros", "unpriced_reserved_micros", "finished_unpriced", "finished_unmetered"]
+    },
+    "UsageFailureCosts": {
+      "description": "GET /api/v1/usage failure_costs. All invalid, unavailable or rejected model calls in the authorized selection, including older pages. Null when none failed. The optional failed=true query limits the entire report to those calls. Calls = reported_calls + estimated_calls + free_calls + unpriced. An absent price source has a null amount; a measured zero is the string 0. This is a subset of known spending, not a surcharge or an inference about retries.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "calls": { "type": "integer", "minimum": 1 },
+        "reported_calls": { "type": "integer", "minimum": 0 },
+        "estimated_calls": { "type": "integer", "minimum": 0 },
+        "free_calls": { "type": "integer", "minimum": 0 },
+        "unpriced": { "type": "integer", "minimum": 0 },
+        "reported_nanos": { "oneOf": [{ "$ref": "#/$defs/TaskUsageNanos" }, { "type": "null" }] },
+        "estimated_nanos": { "oneOf": [{ "$ref": "#/$defs/TaskUsageNanos" }, { "type": "null" }] }
+      },
+      "required": ["calls", "reported_calls", "estimated_calls", "free_calls", "unpriced", "reported_nanos", "estimated_nanos"],
+      "allOf": [
+        {
+          "if": { "properties": { "reported_calls": { "const": 0 } } },
+          "then": { "properties": { "reported_nanos": { "type": "null" } } },
+          "else": { "properties": { "reported_nanos": { "type": "string" } } }
+        },
+        {
+          "if": { "properties": { "estimated_calls": { "const": 0 } } },
+          "then": { "properties": { "estimated_nanos": { "type": "null" } } },
+          "else": { "properties": { "estimated_nanos": { "type": "string" } } }
+        }
+      ]
+    },
+    "TaskUsage": {
+      "description": "GET /api/v1/tasks/{id}/usage. All model reservations for this task charged to its current team, including earlier AI employees on that team. Requires current task review, source and usage rights. No other team's work, child tasks or background processing. A conflicting or oversized ledger returns 409 instead of a partial report.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "task_id": { "type": "string", "format": "uuid" },
+        "seat_id": { "type": "string", "format": "uuid" },
+        "revision": { "type": "integer", "minimum": 1 },
+        "totals": { "$ref": "#/$defs/TaskUsageTotals" },
+        "attempts": {
+          "description": "One entry per reservation, oldest first. Retries are included individually. An unused reservation does not prove a model call occurred.",
+          "type": "array", "maxItems": 24, "items": { "$ref": "#/$defs/TaskUsageAttempt" }
+        }
+      },
+      "required": ["task_id", "seat_id", "revision", "totals", "attempts"]
+    },
+    "TaskUsageCount": { "type": "integer", "minimum": 0, "maximum": 24 },
+    "TaskUsageNanos": {
+      "description": "Exact nonnegative USD nanodollars as a decimal string, including totals outside JavaScript's safe integer range.",
+      "type": "string", "pattern": "^(0|[1-9][0-9]{0,20})$"
+    },
+    "TaskUsageTotals": {
+      "description": "Reservations = unused + calls. Calls = pending + reported + estimated + free + unpriced. Failed is an overlapping count of finished non-successes; charged failures remain billable. Reserved microdollars are ceilings, not charges. Null token or duration sums mean no measurements; metered, cached_metered, reasoning_metered and timed count the contributing finished calls. Cached and reasoning counts are subsets of input and output. Latency sums are recorded inference time, not task wall time.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reservations": { "$ref": "#/$defs/TaskUsageCount" },
+        "unused": { "$ref": "#/$defs/TaskUsageCount" },
+        "calls": { "$ref": "#/$defs/TaskUsageCount" },
+        "pending": { "$ref": "#/$defs/TaskUsageCount" },
+        "failed": { "$ref": "#/$defs/TaskUsageCount" },
+        "reported": { "$ref": "#/$defs/TaskUsageCount" },
+        "estimated": { "$ref": "#/$defs/TaskUsageCount" },
+        "free": { "$ref": "#/$defs/TaskUsageCount" },
+        "unpriced": { "$ref": "#/$defs/TaskUsageCount" },
+        "over_ceiling": { "$ref": "#/$defs/TaskUsageCount" },
+        "metered": { "$ref": "#/$defs/TaskUsageCount" },
+        "cached_metered": { "$ref": "#/$defs/TaskUsageCount" },
+        "reasoning_metered": { "$ref": "#/$defs/TaskUsageCount" },
+        "timed": { "$ref": "#/$defs/TaskUsageCount" },
+        "reserved_micros": { "type": "integer", "minimum": 0, "maximum": 24000000000000 },
+        "reported_nanos": { "$ref": "#/$defs/TaskUsageNanos" },
+        "estimated_nanos": { "$ref": "#/$defs/TaskUsageNanos" },
+        "input_tokens": { "type": ["integer", "null"], "minimum": 0, "maximum": 2400000000 },
+        "output_tokens": { "type": ["integer", "null"], "minimum": 0, "maximum": 2400000000 },
+        "cached_tokens": { "type": ["integer", "null"], "minimum": 0, "maximum": 2400000000 },
+        "reasoning_tokens": { "type": ["integer", "null"], "minimum": 0, "maximum": 2400000000 },
+        "latency_ms": { "type": ["integer", "null"], "minimum": 0, "maximum": 9007199254740991 }
+      },
+      "required": [
+        "reservations", "unused", "reserved_micros", "calls", "pending", "failed", "reported", "estimated",
+        "free", "unpriced", "reported_nanos", "estimated_nanos", "over_ceiling", "metered", "cached_metered",
+        "reasoning_metered", "timed", "input_tokens", "output_tokens", "cached_tokens", "reasoning_tokens", "latency_ms"
+      ]
+    },
+    "TaskUsageAttempt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reserved_at": { "type": "string", "format": "date-time" },
+        "started_at": { "type": ["string", "null"], "format": "date-time" },
+        "purpose": { "enum": [null, "task", "document", "vision", "worker_embedding", "worker_rerank"] },
+        "status": { "enum": ["reserved", "pending", "success", "invalid", "unavailable", "rejected"] },
+        "reserved_micros": { "type": "integer", "minimum": 0, "maximum": 1000000000000 },
+        "cost_nanos": { "anyOf": [{ "$ref": "#/$defs/TaskUsageNanos" }, { "type": "null" }] },
+        "cost_source": { "enum": [null, "reported", "estimate", "free"] },
+        "input_tokens": { "type": ["integer", "null"], "minimum": 0, "maximum": 100000000 },
+        "output_tokens": { "type": ["integer", "null"], "minimum": 0, "maximum": 100000000 },
+        "cached_tokens": { "type": ["integer", "null"], "minimum": 0, "maximum": 100000000 },
+        "reasoning_tokens": { "type": ["integer", "null"], "minimum": 0, "maximum": 100000000 },
+        "latency_ms": { "type": ["integer", "null"], "minimum": 0, "maximum": 9007199254740991 }
+      },
+      "required": [
+        "reserved_at", "started_at", "purpose", "status", "reserved_micros", "cost_nanos", "cost_source",
+        "input_tokens", "output_tokens", "cached_tokens", "reasoning_tokens", "latency_ms"
+      ],
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "reserved" } } },
+          "then": { "properties": { "started_at": { "type": "null" }, "purpose": { "type": "null" } } },
+          "else": { "properties": { "started_at": { "type": "string" }, "purpose": { "type": "string" } } }
+        },
+        {
+          "if": { "properties": { "status": { "enum": ["reserved", "pending"] } } },
+          "then": { "properties": {
+            "cost_source": { "type": "null" }, "input_tokens": { "type": "null" }, "latency_ms": { "type": "null" }
+          } }
+        },
+        {
+          "if": { "properties": { "cost_source": { "type": "null" } } },
+          "then": { "properties": { "cost_nanos": { "type": "null" } } },
+          "else": { "properties": { "cost_nanos": { "type": "string" } } }
+        },
+        {
+          "if": { "properties": { "cost_source": { "const": "free" } } },
+          "then": { "properties": { "cost_nanos": { "const": "0" } } }
+        },
+        {
+          "if": { "properties": { "input_tokens": { "type": "null" } } },
+          "then": { "properties": {
+            "output_tokens": { "type": "null" }, "cached_tokens": { "type": "null" }, "reasoning_tokens": { "type": "null" }
+          } },
+          "else": { "properties": { "output_tokens": { "type": "integer" } } }
+        }
+      ]
+    },
+    "MeetingApproval": {
+      "description": "POST /api/v1/tasks/{id}/meetings. One visit identifier, exact task assignment, operator-configured room server, directions and lifetime. A new visit needs new approval.",
+      "type": "object", "additionalProperties": false,
+      "required": ["id","seat_id","task_revision","role_digest","origin","room","seconds","listen","speak","present","transcript_seconds"],
+      "properties": {
+        "id": {"type":"string","format":"uuid"},
+        "seat_id": {"type":"string","format":"uuid"},
+        "task_revision": {"type":"integer","minimum":1},
+        "role_digest": {"type":"string","minLength":1},
+        "origin": {"type":"string","maxLength":512,"format":"uri"},
+        "room": {"type":"string","maxLength":128,"pattern":"^[A-Za-z0-9._-](?:[A-Za-z0-9._ -]*[A-Za-z0-9._-])?$"},
+        "seconds": {"type":"integer","minimum":1,"maximum":3600},
+        "listen": {"type":"boolean"}, "speak": {"type":"boolean"}, "present": {"const":false},
+        "transcript_seconds": {"type":"integer","minimum":0,"maximum":300}
+      },
+      "if": {"properties":{"listen":{"const":false}}},
+      "then": {"properties":{"speak":{"const":true},"transcript_seconds":{"const":0}}}
+    },
+    "MeetingPromiseApproval": {
+      "description":"POST /api/v1/tasks/{task}/meetings/{visit}/promise. One explicitly reviewed follow-up for a pending visit and exactly one LiveKit identity. No arbitrary speech.",
+      "type":"object","additionalProperties":false,
+      "required":["seat_id","task_revision","role_digest","origin","room","recipient","words"],
+      "properties":{
+        "seat_id":{"type":"string","format":"uuid"},
+        "task_revision":{"type":"integer","minimum":1},
+        "role_digest":{"type":"string","minLength":1},
+        "origin":{"type":"string","format":"uri","maxLength":512},
+        "room":{"$ref":"#/$defs/MeetingApproval/properties/room"},
+        "recipient":{"type":"string","pattern":"^[A-Za-z0-9][A-Za-z0-9@._:-]{0,127}$"},
+        "words":{"const":"I will prepare a written update within 24 hours."}
+      }
+    },
+    "MeetingPromise": {
+      "description":"One original worker commitment and assigned follow-up. Submitted means frames handed to the SDK, not listener confirmation, delivery of the update or fulfillment.",
+      "type":"object","additionalProperties":false,
+      "required":["visit_id","origin","room","commitment_id","follow_up","recipient","words","due_at","status"],
+      "properties":{
+        "visit_id":{"type":"string","format":"uuid"},
+        "origin":{"type":"string","format":"uri"},
+        "room":{"$ref":"#/$defs/MeetingApproval/properties/room"},
+        "commitment_id":{"type":"string","format":"uuid"},
+        "follow_up":{"type":"string","format":"uuid"},
+        "recipient":{"$ref":"#/$defs/MeetingPromiseApproval/properties/recipient"},
+        "words":{"$ref":"#/$defs/MeetingPromiseApproval/properties/words"},
+        "due_at":{"type":"string","format":"date-time"},
+        "status":{"enum":["approved","held","uncertain","submitted"]},
+        "fulfilled":{"const":true,"description":"Present only after separate verification and fulfillment of the written work. Does not confirm audio delivery."}
+      }
+    },
+    "MeetingDesk": {
+      "description":"GET /api/v1/tasks/{id}/meetings. Current owner or administrator with task evidence access. Options apply to a new approval only. A started host does not prove that a peer received audio. DELETE /api/v1/tasks/{id}/meetings/{visit} withdraws that exact visit.",
+      "type":"object","additionalProperties":false,
+      "required":["task_id","seat_id","revision","worker","role_digest","options","visit"],
+      "properties":{
+        "promise_offer":{"$ref":"#/$defs/MeetingPromiseApproval/properties/words"},
+        "promise":{"$ref":"#/$defs/MeetingPromise"},
+        "task_id":{"type":"string","format":"uuid"},
+        "seat_id":{"type":"string","format":"uuid"},
+        "revision":{"type":"integer","minimum":1},
+        "worker":{"type":"string"},
+        "role_digest":{"type":"string","minLength":1},
+        "options":{
+          "type":["object","null"],"additionalProperties":false,
+          "required":["origin","listen","speak","transcribe"],
+          "properties":{
+            "origin":{"type":"string","format":"uri"},
+            "listen":{"type":"boolean"},"speak":{"type":"boolean"},"transcribe":{"type":"boolean"}
+          }
+        },
+        "visit":{
+          "type":["object","null"],"additionalProperties":false,
+          "required":["id","status","room","origin","seconds","expires_at","listen","speak","transcript_seconds"],
+          "properties":{
+            "id":{"type":"string","format":"uuid"},
+            "status":{"enum":["pending","active","blocked","expired","ended","revoked"]},
+            "room":{"type":"string","minLength":1,"maxLength":128},
+            "origin":{"type":"string","format":"uri"},
+            "seconds":{"type":"integer","minimum":1,"maximum":3600},
+            "expires_at":{"type":"string","format":"date-time"},
+            "listen":{"type":"boolean"},"speak":{"type":"boolean"},
+            "transcript_seconds":{"type":"integer","minimum":0,"maximum":300}
+          }
+        }
+      }
+    },
+    "TaskResultDetail": {
+      "type": "object",
+      "properties": {
+        "detail": { "$ref": "#/$defs/TaskDetail" },
+        "shared_file": {
+          "description": "The approved, published revision, visible only while access and retention allow it. Notification progress is for reviewers.",
+          "type": ["object", "null"],
+          "properties": {
+            "id": { "type": "string", "format": "uuid" },
+            "label": { "type": "string" },
+            "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+            "byte_count": { "type": "integer", "minimum": 1 },
+            "expires_at": { "type": "string", "format": "date-time" },
+            "destination": { "enum": ["desk", "slack", "teams"] },
+            "notification": { "enum": ["queued", "reserved", "sending", "verified", "uncertain", "blocked"] }
+          },
+          "required": ["id", "label", "sha256", "byte_count", "expires_at"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["detail", "shared_file"],
+      "additionalProperties": false
+    },
+    "RetryOutcomeReport": {
+      "description": "POST /api/v1/tasks/{id}/retry-report. Request one metered report from the existing verified receipt without dispatching an action.",
+      "type": "object",
+      "properties": {
+        "revision": { "type": "integer", "minimum": 1 },
+        "receipt": { "type": "string", "format": "uuid" }
+      },
+      "required": ["revision", "receipt"],
+      "additionalProperties": false
+    },
+    "TaskDetail": {
+      "type": "object",
+      "properties": {
+        "request_actions": { "$ref": "#/$defs/TaskRequestActions" },
+        "recent_activity": {
+          "description": "Latest visible task milestones in reverse journal order. Neither approval nor dispatch is proof of an outcome.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "properties": {
+              "at": { "type": "string", "format": "date-time" },
+              "event": {
+                "enum": [
+                  "task.assigned", "task.routed", "task.revised", "task.transferred",
+                  "task.procedure_watch", "task.commitment_watch",
+                  "task.waiting", "task.canceled", "task.manually_closed", "task.outcome_verified",
+                  "task.claimed", "task.held", "task.yielded", "task.corrected",
+                  "task.retry_requested", "task.report_retry_requested", "task.help_requested", "task.human_review_requested",
+                  "task.outcome_proposed", "lease.expired", "effect.proposed", "effect.waiting_approval",
+                  "effect.approved", "effect.previewed", "effect.dispatch_journaled", "effect.rejected",
+                  "effect.uncertain", "effect.reconciliation_requested", "effect.reconciled", "effect.verified"
+                ]
+              }
+            },
+            "required": ["at", "event"],
+            "additionalProperties": false
+          }
+        },
+        "wait": {
+          "description": "Current wake time or bounded reason for a reviewer-visible wait. Never includes provider text.",
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": { "const": "finding_rejected" },
+                "issue": { "enum": ["lookup", "citations", "fields", "unresolved", "value", "support", "governing", "decision", "layout", "format"] }
+              },
+              "required": ["kind", "issue"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": { "const": "scheduled" },
+                "wake_on": { "type": "string", "format": "date-time" }
+              },
+              "required": ["kind", "wake_on"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "description": "No model was selectable before this brief step could send a draft request. Earlier calls on the same task may still have usage.",
+              "properties": { "kind": { "const": "model_not_started" } },
+              "required": ["kind"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": { "const": "model_unavailable" },
+                "timed_out": { "const": true, "description": "The worker reached the transport deadline before receiving a complete model reply." }
+              },
+              "required": ["kind"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": { "const": "usage_unavailable" },
+                "dispatch_attempted": { "type": "boolean", "description": "False only if metering failed before dispatch in this step. True or absent means a provider charge is possible. Does not describe earlier steps or release a reservation." }
+              },
+              "required": ["kind"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": { "enum": ["review_requested", "invalid_reply", "truncated_reply", "report_interrupted", "model_access", "time_limit", "access_denied", "interrupted_read", "conflicting_read", "write_preflight_failed", "write_access_denied", "write_rate_limited", "search_denied", "search_rate_limited", "search_incomplete", "search_unavailable", "operator_review"] }
+              },
+              "required": ["kind"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "instructions": {
+          "type": "string",
+          "description": "The current direct request or research question, when available to the requester or reviewer. Excludes connector and tool payloads."
+        },
+        "task": {
+          "$ref": "#/$defs/Task"
+        },
+        "review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActionProposal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "result_check": {
+          "description": "Available only to reviewers when the original action can be verified without repeating it.",
+          "type": "object",
+          "properties": {
+            "attempt_id": { "type": "string", "format": "uuid" },
+            "connection_label": { "type": "string" }
+          },
+          "required": ["attempt_id", "connection_label"],
+          "additionalProperties": false
+        },
+        "receipts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Receipt"
+          }
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OutcomeReview"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shared_result": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "can_manage_meeting": {
+          "type":"boolean",
+          "description":"An owner can check meeting options or withdraw the current visit. The meeting endpoint checks access again."
+        },
+        "can_set_standby": {
+          "type": "boolean",
+          "description": "The owner can review standby options for this private research task."
+        },
+        "retry_report_receipt": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The verified receipt a reviewer can use to request a new private report."
+        },
+        "can_review": {
+          "type": "boolean"
+        },
+        "research_gaps": {
+          "description": "Only on the current reviewer's waiting research assignment. Omitted when no specific gap can be established.",
+          "type": "array", "minItems": 1, "maxItems": 24, "uniqueItems": true,
+          "items": { "$ref": "#/$defs/ResearchGap" }
+        },
+        "research_units": {
+          "description": "Exact printed units matched for resolved labeled quantities in this private finding.",
+          "type": "object", "minProperties": 1, "maxProperties": 24,
+          "propertyNames": { "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$" },
+          "additionalProperties": { "$ref": "#/$defs/ResearchSourceUnit" }
+        },
+        "research_labels": {
+          "description": "Exact requester labels checked for resolved fields in this private finding. Omitted if no labeled value was accepted.",
+          "type": "object", "minProperties": 1, "maxProperties": 24,
+          "propertyNames": { "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$" },
+          "additionalProperties": { "$ref": "#/$defs/ResearchSourceLabel" }
+        },
+        "research_brief": {
+          "type": "object",
+          "description": "Private cited draft visible only to a reviewer with access to all dependencies. Never a tool receipt or a completed outcome.",
+          "properties": {
+            "decision": { "enum": ["prepare", "escalate", "reconciled"] },
+            "review": {
+              "type": "object",
+              "description": "Supplied only by the server for an explicit purpose. The original proposal can differ from the final private disposition.",
+              "properties": {
+                "purpose": { "$ref": "#/$defs/ResearchPurpose" },
+                "proposed_decision": { "enum": ["prepare", "escalate", "reconciled"] }
+              },
+              "required": ["purpose", "proposed_decision"],
+              "additionalProperties": false
+            },
+            "support_review": {
+              "type": "object",
+              "description": "Existing checked numeric applicability verdicts for the accepted call. An insufficient verdict cannot stand in for a value.",
+              "properties": {
+                "reservation_id": { "type": "string", "format": "uuid" },
+                "request_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+                "verdicts": {
+                  "type": "object", "minProperties": 1, "maxProperties": 24,
+                  "propertyNames": { "$ref": "#/$defs/ResearchField" },
+                  "additionalProperties": { "enum": ["supported", "insufficient"] }
+                }
+              },
+              "required": ["reservation_id", "request_sha256", "verdicts"],
+              "additionalProperties": false
+            },
+            "facts": {
+              "type": "object", "minProperties": 1, "maxProperties": 24,
+              "additionalProperties": { "type": ["string", "number", "boolean", "null"] }
+            },
+            "citations": {
+              "type": "array", "minItems": 1, "maxItems": 16, "uniqueItems": true,
+              "items": { "type": "string", "format": "uuid" }
+            },
+            "support": {
+              "type": "object", "maxProperties": 24,
+              "description": "Checks for individual non-null facts only. A text or numeric match must cite one of this draft's passages. A calculation matches the reviewed final result and needs all its source citations. These checks do not verify business meaning.",
+              "propertyNames": { "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$" },
+              "additionalProperties": {
+                "type": "object",
+                "oneOf": [
+                  {
+                    "properties": {
+                      "kind": { "const": "verbatim" },
+                      "citation": { "type": "string", "format": "uuid" }
+                    },
+                    "required": ["kind", "citation"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "properties": {
+                      "kind": { "const": "source_number" },
+                      "citation": { "type": "string", "format": "uuid" },
+                      "raw": { "type": "string", "minLength": 1, "maxLength": 96 },
+                      "offset": { "type": "integer", "minimum": 0, "description": "UTF-8 byte offset in the passage as shown to this worker, after content filtering." }
+                    },
+                    "required": ["kind", "citation", "raw", "offset"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "$ref": "#/$defs/ResearchOperation",
+                    "properties": { "kind": { "const": "derived" } },
+                    "required": ["kind"],
+                    "unevaluatedProperties": false
+                  },
+                  {
+                    "properties": { "kind": { "const": "calculation" } },
+                    "required": ["kind"],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          },
+          "required": ["decision", "facts", "citations"],
+          "if": { "properties": { "decision": { "not": { "const": "escalate" } } } },
+          "then": { "properties": { "facts": { "additionalProperties": { "not": { "type": "null" } } } } },
+          "additionalProperties": false
+        },
+        "has_mail_evidence": {
+          "type": "boolean",
+          "description": "Shown to reviewers of mail tasks. Reading the evidence separately requires a current source grant."
+        },
+        "has_engineering": {
+          "type": "boolean",
+          "description": "Engineering setup or evidence is available to this reviewer. Reading or changing it requires a fresh authorization check."
+        },
+        "pinned_model": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The task's current model profile, visible to reviewers."
+        },
+        "scheduling": {
+          "type": "object",
+          "description": "Live task reviewers only. A null threshold disables pre-dispatch interruption.",
+          "properties": {
+            "priority": { "type": "integer", "minimum": 0, "maximum": 100 },
+            "interrupt_priority": { "type": ["integer", "null"], "minimum": 1, "maximum": 100 },
+            "can_configure": { "type": "boolean" }
+          },
+          "required": ["priority", "interrupt_priority", "can_configure"],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "task",
+        "review",
+        "receipts",
+        "outcome",
+        "shared_result",
+        "can_review"
+      ],
+      "if": { "required": ["result_check"] },
+      "then": {
+        "properties": {
+          "can_review": { "const": true },
+          "task": { "properties": { "state": { "const": "needs_reconciliation" } } }
+        }
+      },
+      "dependentSchemas": {
+        "retry_report_receipt": {
+          "required": ["wait", "pinned_model"],
+          "properties": {
+            "can_review": { "const": true },
+            "wait": { "properties": { "kind": { "enum": ["invalid_reply", "truncated_reply", "report_interrupted", "model_unavailable", "model_access", "usage_unavailable", "time_limit"] } } },
+            "outcome": { "type": "null" },
+            "receipts": { "minItems": 1, "maxItems": 1, "items": { "properties": { "verified": { "const": true } } } }
+          }
+        },
+        "wait": {
+          "properties": {
+            "can_review": { "const": true },
+            "task": { "properties": { "state": { "const": "waiting" } } }
+          },
+          "if": { "properties": { "wait": { "properties": { "kind": { "const": "model_not_started" } } } } },
+          "then": { "not": { "required": ["research_brief"] } }
+        },
+        "research_units": { "required": ["research_labels"] },
+        "research_labels": {
+          "required": ["research_brief"],
+          "properties": { "can_review": { "const": true } }
+        },
+        "research_gaps": {
+          "properties": {
+            "can_review": { "const": true },
+            "task": { "properties": { "state": { "const": "waiting" } } }
+          },
+          "allOf": [{
+            "if": { "properties": { "research_gaps": { "contains": { "required": ["line_check"] } } } },
+            "then": {
+              "required": ["research_brief"],
+              "properties": {
+                "research_brief": { "properties": { "citations": { "minItems": 1, "maxItems": 1 } } }
+              }
+            }
+          }],
+          "if": {
+            "properties": {
+              "research_gaps": { "contains": { "properties": { "reason": { "enum": ["source_access_changed", "model_unavailable", "model_not_started"] } } } }
+            }
+          },
+          "then": {
+            "required": ["wait"],
+            "not": { "required": ["research_brief"] },
+            "properties": { "research_gaps": { "maxItems": 1 } },
+            "if": { "properties": { "research_gaps": { "contains": { "properties": { "reason": { "const": "source_access_changed" } } } } } },
+            "then": { "properties": { "wait": { "properties": { "kind": { "const": "operator_review" } } } } },
+            "else": {
+              "if": { "properties": { "research_gaps": { "contains": { "properties": { "reason": { "const": "model_not_started" } } } } } },
+              "then": { "properties": { "wait": { "properties": { "kind": { "const": "model_not_started" } } } } },
+              "else": { "properties": { "wait": { "properties": { "kind": { "const": "model_unavailable" } } } } }
+            }
+          },
+          "else": {
+            "if": { "properties": { "research_gaps": { "contains": { "properties": { "reason": { "const": "percentage_unit_missing" } } } } } },
+            "then": {
+              "properties": { "research_gaps": { "maxItems": 1 } },
+              "not": { "anyOf": [{ "required": ["research_brief"] }, { "required": ["wait"] }] }
+            },
+            "else": {
+              "required": ["research_brief"],
+              "properties": { "research_brief": { "properties": { "decision": { "const": "escalate" } } } }
+            }
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "WorkspaceProof": {
+      "type": "array",
+      "description": "GET /api/v1/tasks/{id}/workspace-proof. A job is not a verified task outcome.",
+      "items": { "$ref": "#/$defs/WorkspaceProofEntry" }
+    },
+    "WorkspaceProofEntry": {
+      "type": "object",
+      "required": ["id", "state", "package_ids", "result"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "state": { "enum": ["queued", "running", "done", "failed", "uncertain", "unconfirmed", "fenced", "matched", "different"] },
+        "package_ids": { "type": "array", "items": { "type": "string", "format": "uuid" } },
+        "project_id": { "type": "string", "format": "uuid" },
+        "result": { "type": ["object", "null"] },
+        "closure_review": { "$ref": "#/$defs/WorkspaceClosureReview" }
+      },
+      "dependentSchemas": {
+        "closure_review": {
+          "properties": { "state": { "const": "uncertain" }, "result": { "type": "null" } }
+        }
+      }
+    },
+    "WorkspaceClosureReview": {
+      "type": "object",
+      "description": "Offered only to a current owner or admin after a confirmed shutdown.",
+      "properties": {
+        "task_revision": { "type": "integer", "minimum": 1 },
+        "computer_generation": { "type": "integer", "minimum": 1 }
+      },
+      "required": ["task_revision", "computer_generation"],
+      "additionalProperties": false
+    },
+    "CloseUnverifiedCode": {
+      "type": "object",
+      "description": "POST /api/v1/tasks/{id}/workspace-proof/{job}/close-unverified. Close the task without verifying any outcome or repeating the code.",
+      "properties": {
+        "task_revision": { "type": "integer", "minimum": 1 },
+        "computer_generation": { "type": "integer", "minimum": 1 },
+        "note": {
+          "type": "string", "maxLength": 2000, "pattern": "\\S",
+          "description": "Reason for closure. The API limits the UTF-8 encoding to 2,000 bytes. JSON Schema maxLength counts characters only; check the encoded byte length separately."
+        },
+        "confirm_unverified": { "const": true }
+      },
+      "required": ["task_revision", "computer_generation", "note", "confirm_unverified"],
+      "additionalProperties": false
+    },
+    "WorkspaceLease": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "seat_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "state": {
+          "enum": [
+            "off",
+            "starting",
+            "running",
+            "stopping"
+          ]
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "seat_id",
+        "state",
+        "expires_at"
+      ],
+      "additionalProperties": false
+    },
+    "ToolModule": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "enum": ["integer", "ledger_sum_v1"],
+          "default": "integer",
+          "description": "Part of the reviewed role digest. Omit the default when hashing."
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "ModuleRelease": {
+      "description": "The role digest covers the input kind, module name, capabilities and exact binary digest.",
+      "type": "object", "additionalProperties": false,
+      "required": ["role", "role_digest", "name"],
+      "properties": {
+        "role": { "$ref": "#/$defs/ToolModule/properties/name" },
+        "role_digest": { "$ref": "#/$defs/ToolModule/properties/sha256" },
+        "name": { "$ref": "#/$defs/ToolModule/properties/name" }
+      }
+    },
+    "TransformInteger": {
+      "type": "integer", "minimum": -9223372036854775808, "maximum": 9223372036854775807
+    },
+    "TransformInput": {
+      "oneOf": [
+        { "$ref": "#/$defs/TransformInteger" },
+        {
+          "type": "object", "additionalProperties": false, "required": ["amounts_minor"],
+          "properties": {
+            "amounts_minor": {
+              "description": "Ordered signed amounts in the same currency and unit. Each output contributes to a checked i64 running total.",
+              "type": "array", "minItems": 1, "maxItems": 256,
+              "items": { "$ref": "#/$defs/TransformInteger" }
+            }
+          }
+        }
+      ]
+    },
+    "ModuleApproval": {
+      "description": "POST /api/v1/modules/approve. Every case must use the release's declared input kind.",
+      "type": "object", "additionalProperties": false,
+      "required": ["release", "expected_sha256", "checks"],
+      "properties": {
+        "release": { "$ref": "#/$defs/ModuleRelease" },
+        "expected_sha256": { "$ref": "#/$defs/ToolModule/properties/sha256" },
+        "checks": {
+          "type": "array", "minItems": 1, "maxItems": 32,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["input", "expected"],
+            "properties": {
+              "input": { "$ref": "#/$defs/TransformInput" },
+              "expected": { "$ref": "#/$defs/TransformInteger" }
+            }
+          },
+          "oneOf": [
+            { "items": { "properties": { "input": { "type": "object" } } } },
+            { "items": { "properties": { "input": { "type": "integer" } } } }
+          ]
+        }
+      }
+    },
+    "TransformArtifact": {
+      "description": "One authorized revision on the current task. The file is at most 8192 bytes of UTF-8 JSON containing only a ledger_sum_v1 amounts_minor array. Never accepted as an approval example.",
+      "type": "object", "additionalProperties": false, "required": ["artifact"],
+      "properties": {
+        "artifact": {
+          "type": "object", "additionalProperties": false, "required": ["revision_id", "expected_sha256"],
+          "properties": {
+            "revision_id": { "type": "string", "format": "uuid" },
+            "expected_sha256": { "$ref": "#/$defs/ToolModule/properties/sha256" }
+          }
+        }
+      }
+    },
+    "TransformInvocation": {
+      "description": "POST /api/v1/tasks/{id}/transform. A ledger requires the exact current role digest.",
+      "type": "object", "additionalProperties": false, "required": ["name", "input"],
+      "properties": {
+        "name": { "$ref": "#/$defs/ToolModule/properties/name" },
+        "expected_role_digest": { "$ref": "#/$defs/ToolModule/properties/sha256" },
+        "input": {
+          "oneOf": [
+            { "$ref": "#/$defs/TransformInput" },
+            { "$ref": "#/$defs/TransformArtifact" }
+          ]
+        }
+      },
+      "if": { "properties": { "input": { "type": "object" } } },
+      "then": { "required": ["expected_role_digest"] }
+    },
+    "RequireTransform": {
+      "description": "POST /api/v1/tasks/{id}/transform-requirements. Require a reviewed transform at a safe checkpoint. This does not invoke the module.",
+      "type": "object", "additionalProperties": false,
+      "required": ["revision", "seat_id", "policy_revision", "company_revision", "role_digest", "name", "sha256"],
+      "properties": {
+        "revision": { "type": "integer", "minimum": 1 },
+        "seat_id": { "type": "string", "format": "uuid" },
+        "policy_revision": { "type": "integer", "minimum": 1 },
+        "company_revision": { "type": "integer", "minimum": 0 },
+        "role_digest": { "$ref": "#/$defs/ToolModule/properties/sha256" },
+        "name": { "$ref": "#/$defs/ToolModule/properties/name" },
+        "sha256": { "$ref": "#/$defs/ToolModule/properties/sha256" },
+        "replaces": {
+          "description": "Required when replacing a review for this task and module name.",
+          "type": ["string", "null"], "format": "uuid"
+        }
+      }
+    },
+    "TransformRequirements": {
+      "description": "GET /api/v1/tasks/{id}/transform-requirements. Current review context and any active requirements.",
+      "type": "object", "additionalProperties": false,
+      "required": ["revision", "seat_id", "policy_revision", "company_revision", "role_digest", "required"],
+      "properties": {
+        "revision": { "$ref": "#/$defs/RequireTransform/properties/revision" },
+        "seat_id": { "$ref": "#/$defs/RequireTransform/properties/seat_id" },
+        "policy_revision": { "$ref": "#/$defs/RequireTransform/properties/policy_revision" },
+        "company_revision": { "$ref": "#/$defs/RequireTransform/properties/company_revision" },
+        "role_digest": { "$ref": "#/$defs/RequireTransform/properties/role_digest" },
+        "required": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["id", "revision", "role_digest", "name", "sha256", "reviewed_at", "blocked_by"],
+            "properties": {
+              "id": { "type": "string", "format": "uuid" },
+              "revision": { "$ref": "#/$defs/RequireTransform/properties/revision" },
+              "role_digest": { "$ref": "#/$defs/RequireTransform/properties/role_digest" },
+              "name": { "$ref": "#/$defs/ToolModule/properties/name" },
+              "sha256": { "$ref": "#/$defs/ToolModule/properties/sha256" },
+              "reviewed_at": { "type": "string", "format": "date-time" },
+              "blocked_by": { "enum": [null, "restored", "task_changed", "role_changed", "revoked", "not_reviewed", "policy_changed", "reviewer_changed"] }
+            }
+          }
+        }
+      }
+    },
+    "TransformResult": {
+      "type": "object", "additionalProperties": false, "required": ["value", "sha256"],
+      "properties": {
+        "value": { "$ref": "#/$defs/TransformInteger" },
+        "sha256": { "$ref": "#/$defs/ToolModule/properties/sha256" },
+        "artifact": {
+          "description": "The exact input revision and independently verified file digest. Returned only for a selected file.",
+          "type": "object", "additionalProperties": false, "required": ["revision_id", "sha256"],
+          "properties": {
+            "revision_id": { "type": "string", "format": "uuid" },
+            "sha256": { "$ref": "#/$defs/ToolModule/properties/sha256" }
+          }
+        }
+      }
+    },
+    "ArtifactRevision": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "artifact_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "task_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "seat_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "label": {
+          "type": "string"
+        },
+        "prior_revision": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "byte_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "audience": {
+          "enum": [
+            "draft",
+            "team",
+            "requester"
+          ]
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "artifact_id",
+        "task_id",
+        "seat_id",
+        "label",
+        "prior_revision",
+        "sha256",
+        "byte_count",
+        "audience",
+        "expires_at"
+      ],
+      "additionalProperties": false
+    },
+    "CoverageReport": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "seat_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "scope": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "configuration": {
+          "type": "object"
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "kind",
+              "description"
+            ]
+          }
+        },
+        "minimum_days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 366
+        },
+        "maximum_intervention_minutes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "started_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "result": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "stale": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "seat_id",
+        "scope",
+        "configuration",
+        "requirements",
+        "minimum_days",
+        "maximum_intervention_minutes",
+        "started_at",
+        "ended_at",
+        "result",
+        "stale"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

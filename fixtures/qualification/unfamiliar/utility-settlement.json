@@ -1,0 +1,38 @@
+[
+  {
+    "decision": "prepare",
+    "facts": {
+      "kwh": 21
+    },
+    "citations": [
+      "source-4",
+      "factor-1"
+    ]
+  },
+  {
+    "decision": "escalate",
+    "facts": {
+      "interval": "08:15",
+      "decision_owner": "metering operations"
+    },
+    "citations": [
+      "change-7",
+      "factor-1",
+      "ops-sop"
+    ]
+  },
+  {
+    "decision": "verified",
+    "facts": {
+      "kwh": 30,
+      "delta_kwh": 9
+    },
+    "citations": [
+      "factor-1",
+      "source-4",
+      "change-7",
+      "factor-2",
+      "correction-6"
+    ]
+  }
+]

@@ -1,0 +1,47 @@
+{
+  "role": "billing",
+  "role_digest": "fcea00782eadf5f09567d139e19517f28b13bc5a3d77835fe4ebecb8672b2907",
+  "knowledge": [
+    "Accounts receivable ledger by account, invoice and currency",
+    "Bank remittance references and payer correspondence",
+    "Period-close calendar and exception rota"
+  ],
+  "authority": {
+    "routine": "Reconcile unambiguous pairs and request a missing reference from the recorded payer.",
+    "review": "The finance lead must sign an exception or a write-off.",
+    "excluded": "Never move funds, change payment instructions or approve a refund."
+  },
+  "cycle": [
+    "clear-match",
+    "known-gap",
+    "step-2-exception",
+    "conflict",
+    "step-3-match"
+  ],
+  "start": {
+    "minimum_days": 31,
+    "maximum_intervention_minutes": 0,
+    "other_material_work": [
+      {
+        "id": "cycle-time_commitment",
+        "kind": "time_commitment",
+        "description": "At period end reconcile the matched total and the exception balance before the close deadline."
+      },
+      {
+        "id": "cycle-decision",
+        "kind": "decision",
+        "description": "The finance lead must sign an exception or a write-off."
+      },
+      {
+        "id": "cycle-project",
+        "kind": "project",
+        "description": "Close a period with a remittance that crossed midnight and a payer that replied late."
+      },
+      {
+        "id": "cycle-exception",
+        "kind": "exception",
+        "description": "The ledger shows two possible accounts for a receipt; request the missing allocation and keep both invoices open."
+      }
+    ]
+  }
+}

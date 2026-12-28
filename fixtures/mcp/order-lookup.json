@@ -1,0 +1,24 @@
+{
+  "label": "Order status",
+  "provider": "mcp",
+  "endpoint": "https://orders.example.invalid",
+  "operations": [
+    {
+      "capability": "orders.lookup",
+      "method": "post",
+      "path": [{"kind": "literal", "text": "mcp"}],
+      "resource_depth": 1,
+      "mcp": {
+        "name": "lookup_order",
+        "protocol_version": "2025-11-25",
+        "resource_argument": "order_id"
+      },
+      "verification": {
+        "kind": "mcp_record",
+        "receipt_field": "revision",
+        "resource_field": "order_id",
+        "fields": ["status", "packages", "delayed"]
+      }
+    }
+  ]
+}

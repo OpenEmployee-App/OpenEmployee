@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" role="img" aria-labelledby="title desc">
+  <title id="title">OpenEmployee organization banner</title>
+  <desc id="desc">OpenEmployee wordmark with a connected seat, knowledge and proof motif.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#071d1a"/><stop offset="1" stop-color="#18564a"/></linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#b8d6c7" stroke-opacity=".07"/></pattern>
+  </defs>
+  <rect width="1280" height="320" rx="28" fill="url(#bg)"/><rect x="22" y="22" width="1236" height="276" rx="20" fill="url(#grid)"/>
+  <circle cx="1160" cy="-20" r="180" fill="#c4f27b" opacity=".09"/><circle cx="82" cy="340" r="150" fill="#63d5b1" opacity=".08"/>
+  <g font-family="ui-sans-serif,system-ui,-apple-system,sans-serif"><text x="76" y="98" fill="#c4f27b" font-size="17" font-weight="800" letter-spacing="4">OPENEMPLOYEE</text><text x="76" y="169" fill="#f3f7ed" font-size="50" font-weight="800">Accountable digital work.</text><text x="78" y="211" fill="#b8d6c7" font-size="20">Self-hosted agent-workers for real company jobs.</text><rect x="78" y="244" width="130" height="31" rx="15.5" fill="#c4f27b"/><text x="143" y="265" text-anchor="middle" fill="#0a2420" font-size="12" font-weight="800">RUST + POSTGRES</text></g>
+  <g fill="none" stroke="#8ad7ba" stroke-opacity=".55" stroke-width="2"><path d="M880 74 1000 148 880 222 760 148z"/><path d="M1000 148h172M880 74v-34M880 222v34" stroke-dasharray="6 7"/><circle cx="1172" cy="148" r="8" fill="#c4f27b" stroke="none"/><circle cx="880" cy="40" r="8" fill="#c4f27b" stroke="none"/><circle cx="880" cy="256" r="8" fill="#c4f27b" stroke="none"/></g>
+  <g font-family="ui-sans-serif,system-ui,-apple-system,sans-serif" font-size="12" font-weight="800" letter-spacing="1"><rect x="825" y="132" width="110" height="32" rx="16" fill="#c4f27b"/><text x="880" y="153" text-anchor="middle" fill="#0a2420">SEAT</text><rect x="1040" y="132" width="110" height="32" rx="16" fill="#2b6959" stroke="#70c9a8"/><text x="1095" y="153" text-anchor="middle" fill="#f3f7ed">PROOF</text></g>
++</svg>

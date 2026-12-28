@@ -1,0 +1,283 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OpenEmployee organizational knowledge v1",
+  "$defs": {
+    "EntityKind": {
+      "enum": [
+        "employee",
+        "worker",
+        "department",
+        "customer",
+        "vendor",
+        "project",
+        "application",
+        "document",
+        "agreement",
+        "responsibility",
+        "dependency",
+        "term"
+      ]
+    },
+    "Alias": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "kind": {
+          "enum": [
+            "alternate",
+            "historical",
+            "translation",
+            "abbreviation"
+          ]
+        },
+        "language": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[A-Za-z0-9-]{1,35}$"
+        }
+      },
+      "required": [
+        "name",
+        "kind"
+      ],
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "translation"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "language"
+        ],
+        "properties": {
+          "language": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "EntityInput": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "citation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "external_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "kind": {
+          "$ref": "#/$defs/EntityKind"
+        },
+        "aliases": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/Alias"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "expected_revision",
+        "citation_id",
+        "verified",
+        "name",
+        "external_key",
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "EntityReplacement": {
+      "type": "object",
+      "description": "Locate a verified record by exact stable key and a current passage of the same republished document.",
+      "properties": {
+        "external_key": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "kind": { "$ref": "#/$defs/EntityKind" },
+        "citation_id": { "type": "string", "format": "uuid" }
+      },
+      "required": ["external_key", "kind", "citation_id"],
+      "additionalProperties": false
+    },
+    "ReplacementTarget": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "revision": { "type": "integer", "minimum": 1 }
+      },
+      "required": ["id", "revision"],
+      "additionalProperties": false
+    },
+    "RelationInput": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "citation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "from": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "from_revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "to": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "to_revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96
+        }
+      },
+      "required": [
+        "id",
+        "expected_revision",
+        "citation_id",
+        "verified",
+        "from",
+        "from_revision",
+        "to",
+        "to_revision",
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "ReviewEndpoint": {
+      "type": "object",
+      "description": "A current readable endpoint. Changed means its revision differs from the relationship's previous binding.",
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "revision": { "type": "integer", "minimum": 1 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "kind": { "$ref": "#/$defs/EntityKind" },
+        "external_key": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "verified": { "type": "boolean" },
+        "collection_id": { "type": "string", "format": "uuid" },
+        "citation_id": { "type": "string", "format": "uuid" },
+        "changed": { "type": "boolean" }
+      },
+      "required": ["id", "revision", "name", "kind", "external_key", "verified", "collection_id", "citation_id", "changed"],
+      "additionalProperties": false
+    },
+    "ReviewPage": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array", "maxItems": 25,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string", "format": "uuid" },
+              "revision": { "type": "integer", "minimum": 1 },
+              "kind": { "type": "string", "minLength": 1, "maxLength": 96 },
+              "collection_id": { "type": "string", "format": "uuid" },
+              "citation_id": { "type": "string", "format": "uuid" },
+              "from": { "$ref": "#/$defs/ReviewEndpoint" },
+              "to": { "$ref": "#/$defs/ReviewEndpoint" }
+            },
+            "required": ["id", "revision", "kind", "collection_id", "citation_id", "from", "to"],
+            "additionalProperties": false
+          }
+        },
+        "next_before": { "type": ["string", "null"], "format": "uuid" }
+      },
+      "required": ["items", "next_before"],
+      "additionalProperties": false
+    },
+    "RelationDecision": {
+      "type": "object",
+      "properties": {
+        "action": { "enum": ["verify", "retire"] },
+        "expected_revision": { "type": "integer", "minimum": 1 },
+        "from_revision": { "type": "integer", "minimum": 1 },
+        "to_revision": { "type": "integer", "minimum": 1 }
+      },
+      "required": ["action", "expected_revision", "from_revision", "to_revision"],
+      "additionalProperties": false
+    },
+    "Resolve": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "collection_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EntityKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "before": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

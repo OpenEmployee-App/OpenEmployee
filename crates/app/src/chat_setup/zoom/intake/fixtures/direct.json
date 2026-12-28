@@ -1,0 +1,14 @@
+{
+  "event": "bot_notification",
+  "payload": {
+    "accountId": "Demo_Account",
+    "cmd": "Check the onboarding handoff.",
+    "name": "Operations Desk",
+    "robotJid": "deskbot@xmpp.zoom.us",
+    "timestamp": 1770000000123,
+    "toJid": "employee_a@xmpp.zoom.us",
+    "userId": "Employee_A",
+    "userJid": "employee_a@xmpp.zoom.us",
+    "userName": "Example Employee"
+  }
+}

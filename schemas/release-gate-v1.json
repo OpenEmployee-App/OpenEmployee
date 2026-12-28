@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openemployee.app/schemas/release-gate-v1.json",
+  "title": "OpenEmployee offline release gate manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "reviewed_revision", "reviewed_at", "reviewer", "gates"],
+  "properties": {
+    "format": {"const": "openemployee.release-gate.v1"},
+    "reviewed_revision": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "reviewed_at": {"type": "string", "format": "date-time", "maxLength": 128},
+    "reviewer": {"$ref": "#/$defs/safeText"},
+    "provenance": {"$ref": "#/$defs/provenance"},
+    "authorization": {"$ref": "#/$defs/authorization"},
+    "gates": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "signed_enterprise_distribution",
+        "production_issuer",
+        "live_integrations",
+        "knowledge_qualification",
+        "whole_job_observation",
+        "vm_isolation",
+        "distribution_delivery",
+        "explicit_release_authorization"
+      ],
+      "properties": {
+        "signed_enterprise_distribution": {"$ref": "#/$defs/gate"},
+        "production_issuer": {"$ref": "#/$defs/gate"},
+        "live_integrations": {"$ref": "#/$defs/gate"},
+        "knowledge_qualification": {"$ref": "#/$defs/gate"},
+        "whole_job_observation": {"$ref": "#/$defs/gate"},
+        "vm_isolation": {"$ref": "#/$defs/gate"},
+        "distribution_delivery": {"$ref": "#/$defs/gate"},
+        "explicit_release_authorization": {"$ref": "#/$defs/gate"}
+      }
+    }
+  },
+  "$defs": {
+    "safeText": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "allOf": [
+        {"pattern": "[^\\s]"},
+        {"pattern": "^[^\\u0000-\\u001F\\u007F]+$"}
+      ]
+    },
+    "gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "reference"],
+      "properties": {
+        "status": {"enum": ["open", "verified"]},
+        "reference": {"$ref": "#/$defs/safeText"}
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "product_revision",
+        "signature_verified",
+        "installed_notice_snapshot_checked",
+        "executable_sha256",
+        "runtime_image",
+        "verifier_key_id",
+        "attestation_sha256"
+      ],
+      "properties": {
+        "product_revision": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+        "signature_verified": {"const": true},
+        "installed_notice_snapshot_checked": {"const": true},
+        "executable_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "runtime_image": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+        "verifier_key_id": {"$ref": "#/$defs/safeText"},
+        "attestation_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "authorization": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["product_revision", "authorized_at", "approver", "scope"],
+      "properties": {
+        "product_revision": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+        "authorized_at": {"type": "string", "format": "date-time", "maxLength": 128},
+        "approver": {"$ref": "#/$defs/safeText"},
+        "scope": {"$ref": "#/$defs/safeText"}
+      }
+    }
+  }
+}

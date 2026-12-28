@@ -1,0 +1,35 @@
+[
+  {
+    "decision": "prepare",
+    "facts": {
+      "outlet": "linear",
+      "day": "2027-09-12"
+    },
+    "citations": [
+      "rights-91",
+      "run-01"
+    ]
+  },
+  {
+    "decision": "escalate",
+    "facts": {
+      "missing_outlet": "catch-up",
+      "decision_owner": "rights counsel"
+    },
+    "citations": [
+      "rights-91",
+      "run-02"
+    ]
+  },
+  {
+    "decision": "verified",
+    "facts": {
+      "outlet": "catch-up",
+      "record": "A17"
+    },
+    "citations": [
+      "rights-93",
+      "air-17"
+    ]
+  }
+]

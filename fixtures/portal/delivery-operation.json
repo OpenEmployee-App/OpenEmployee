@@ -1,0 +1,14 @@
+{
+  "capability": "order.delivery.set",
+  "method": "post",
+  "resource_depth": 1,
+  "path": [{"kind":"literal","text":"orders"},{"kind":"resource"}],
+  "arguments": {"delivery_date":{"kind":"text","required":true,"allowed":["2028-02-29"]}},
+  "body": {"delivery_date":{"$arg":"delivery_date"}},
+  "verification": {
+    "kind":"readback",
+    "path":[{"kind":"literal","text":"dispatch"},{"kind":"resource"}],
+    "pointer":"/delivery_date",
+    "argument":"delivery_date"
+  }
+}

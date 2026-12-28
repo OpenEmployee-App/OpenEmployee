@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "role": "billing-portal",
+  "title": "Billing portal coordinator",
+  "mission": "Confirm exact remittance matches. Do not initiate transfers.",
+  "duties": [
+    {
+      "id": "match",
+      "description": "Record an approved, exact invoice match in the portal.",
+      "evidence": ["The invoice record independently shows matched status."]
+    }
+  ],
+  "capabilities": ["invoice.reconcile", "workspace.browser"]
+}

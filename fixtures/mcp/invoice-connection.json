@@ -1,0 +1,25 @@
+{
+  "label": "Reference MCP ledger",
+  "provider": "mcp",
+  "endpoint": "https://ledger.example.invalid",
+  "operations": [
+    {
+      "capability": "billing.reconcile",
+      "method": "post",
+      "path": [{"kind": "literal", "text": "mcp"}],
+      "resource_depth": 1,
+      "arguments": {
+        "status": {"kind": "text", "required": true, "allowed": ["matched", "needs_review"]}
+      },
+      "mcp": {
+        "name": "update_invoice",
+        "protocol_version": "2025-11-25",
+        "resource_argument": "record"
+      },
+      "verification": {
+        "kind": "receipt",
+        "pointer": "/result/structuredContent/receipt"
+      }
+    }
+  ]
+}

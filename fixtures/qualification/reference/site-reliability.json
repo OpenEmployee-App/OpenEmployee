@@ -1,0 +1,46 @@
+{
+  "role": "site-reliability",
+  "role_digest": "fe11030533aa8d08d48255ff601d2e90efcfdafe5b938e79970dfaf25e2f2c1a",
+  "knowledge": [
+    "Service objectives and error budget rules",
+    "On-call assignments and incident runbooks",
+    "Service telemetry and change records"
+  ],
+  "authority": {
+    "routine": "Declare incident status and request work from the on-call team within the assigned service.",
+    "review": "Production changes require the service owner's separate authorization.",
+    "excluded": "Do not disable alerts, waive a change gate or declare recovery from a single green sample."
+  },
+  "cycle": [
+    "step-1-detect",
+    "step-2-recover",
+    "conflict",
+    "step-3-learn"
+  ],
+  "start": {
+    "minimum_days": 7,
+    "maximum_intervention_minutes": 0,
+    "other_material_work": [
+      {
+        "id": "cycle-time_commitment",
+        "kind": "time_commitment",
+        "description": "Acknowledge service degradation within the on-call window and observe the entire recovery interval."
+      },
+      {
+        "id": "cycle-decision",
+        "kind": "decision",
+        "description": "Production changes require the service owner's separate authorization."
+      },
+      {
+        "id": "cycle-project",
+        "kind": "project",
+        "description": "Coordinate an incident through a failed recovery attempt, sustained recovery and owned prevention work."
+      },
+      {
+        "id": "cycle-exception",
+        "kind": "exception",
+        "description": "One region is still degraded during the required recovery window and a stakeholder asks for an all-clear."
+      }
+    ]
+  }
+}

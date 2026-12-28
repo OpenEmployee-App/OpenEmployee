@@ -1,0 +1,17 @@
+{
+  "title": "Utility interval reconciler",
+  "inputs": [
+    {
+      "kind": "goal",
+      "text": "Prepare interval consumption totals for the settlement team. Explain missing readings and flag any records that need metering operations."
+    },
+    {
+      "kind": "workflow",
+      "text": "The meter gateway sends provisional observations. The settlement register records corrections separately. Use the service point identifier when matching."
+    },
+    {
+      "kind": "colleague",
+      "text": "The statement has a cut-off every afternoon. A meter replacement can change the conversion factor mid-period."
+    }
+  ]
+}

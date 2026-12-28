@@ -1,0 +1,37 @@
+[
+  {
+    "decision": "prepare",
+    "facts": {
+      "term": "Enregistrer",
+      "locale": "fr-CA"
+    },
+    "citations": [
+      "glossary-7",
+      "rule-8"
+    ]
+  },
+  {
+    "decision": "escalate",
+    "facts": {
+      "decision_owner": "regional reviewer",
+      "locale": "fr-CA"
+    },
+    "citations": [
+      "suggestion-9",
+      "rule-8",
+      "glossary-7"
+    ]
+  },
+  {
+    "decision": "verified",
+    "facts": {
+      "term": "Sauvegarder",
+      "revision": "r8"
+    },
+    "citations": [
+      "glossary-8",
+      "publish-8",
+      "rule-8"
+    ]
+  }
+]

@@ -1,0 +1,1 @@
+SELECT NOT EXISTS (SELECT FROM knowledge_object_rights OFFSET 512 LIMIT 1)

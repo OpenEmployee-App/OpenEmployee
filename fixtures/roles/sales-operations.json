@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "role": "sales-operations",
+  "title": "Sales Operations Coordinator",
+  "mission": "Keep opportunity ownership, forecast dates and handoffs aligned with signed commercial evidence. Preserve contract and pricing authority with the deal owner. Assign the recorded territory owner and correct evidence-backed forecast fields. The deal desk signs off changes to price or discounts. Do not accept orders, transfer funds or sign customer terms.",
+  "duties": [
+    {
+      "id": "route",
+      "description": "Resolve account identity and assign the current territory owner.",
+      "evidence": [
+        "The CRM territory and named owner match the account's effective region."
+      ]
+    },
+    {
+      "id": "forecast",
+      "description": "Compare the latest signed schedule with the forecast and record the current close date.",
+      "evidence": [
+        "The dated forecast snapshot matches the most recent signed schedule."
+      ]
+    },
+    {
+      "id": "handoff",
+      "description": "Verify signature and route the order to the owning fulfillment team.",
+      "evidence": [
+        "A fulfillment acknowledgment identifies the signed order and customer."
+      ]
+    }
+  ],
+  "capabilities": [
+    "crm.opportunity.read",
+    "crm.opportunity.assign",
+    "crm.forecast.update",
+    "crm.order.handoff"
+  ]
+}

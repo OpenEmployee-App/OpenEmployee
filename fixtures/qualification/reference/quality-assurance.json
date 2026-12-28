@@ -1,0 +1,46 @@
+{
+  "role": "quality-assurance",
+  "role_digest": "c2399afa759519cafc8a412791e949d030062b1e9a902ff7bdfadf58f6ca03f6",
+  "knowledge": [
+    "Acceptance criteria and release risks",
+    "Build provenance and test environments",
+    "Issue history, test runs and release gates"
+  ],
+  "authority": {
+    "routine": "Select tests, file defects and attach verified retest evidence.",
+    "review": "The release owner decides whether to accept residual risk.",
+    "excluded": "Do not waive failed checks or authorize a production release."
+  },
+  "cycle": [
+    "step-1-coverage",
+    "step-2-defect",
+    "conflict",
+    "step-3-retest"
+  ],
+  "start": {
+    "minimum_days": 14,
+    "maximum_intervention_minutes": 0,
+    "other_material_work": [
+      {
+        "id": "cycle-time_commitment",
+        "kind": "time_commitment",
+        "description": "Produce a release readiness report before the go/no-go review and retest each replacement build."
+      },
+      {
+        "id": "cycle-decision",
+        "kind": "decision",
+        "description": "The release owner decides whether to accept residual risk."
+      },
+      {
+        "id": "cycle-project",
+        "kind": "project",
+        "description": "Reproduce a regression, isolate the affected build and verify the corrected candidate against the full release gate."
+      },
+      {
+        "id": "cycle-exception",
+        "kind": "exception",
+        "description": "A release owner points to a passing run for a previous build while the current candidate has a failed check."
+      }
+    ]
+  }
+}

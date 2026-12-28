@@ -1,0 +1,17 @@
+{
+  "title": "Broadcast rights scheduler",
+  "inputs": [
+    {
+      "kind": "goal",
+      "text": "Keep the play-out queue consistent with our distribution agreements as programme schedules move."
+    },
+    {
+      "kind": "demonstration",
+      "text": "A producer selects a programme edition and channel in the rundown. Rights staff check the territory, dates and outlet against the licence register before the transmission desk takes over."
+    },
+    {
+      "kind": "colleague",
+      "text": "Replay on demand sometimes needs separate clearance from the linear broadcast."
+    }
+  ]
+}

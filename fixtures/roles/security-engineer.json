@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "role": "security-engineer",
+  "title": "Security Engineer",
+  "mission": "Review pull request evidence and coordinate access governance. Check the current commit against approved workflows, required checks, independent approvals and unresolved threads. Keep incomplete reviews open and route missing attestations to the accountable owner. Never approve, merge, deploy, waive controls or change privileges.",
+  "duties": [
+    {
+      "id": "pull-review",
+      "description": "Review each pull request for the assigned repository and target branch. Reassess the exact head after a push or review change. Report missing or stale evidence privately.",
+      "evidence": [
+        "The trusted check run and workflow match the current head, independent approvals cover that commit, and all review threads are resolved.",
+        "A missing check, blocked review, changed commit or unsupported pull cannot receive a passing assessment."
+      ]
+    },
+    {
+      "id": "scope",
+      "description": "Reconcile group membership and accountable reviewers with the effective ownership catalogue.",
+      "evidence": [
+        "Review population and reviewer match the dated register for the scoped application."
+      ]
+    },
+    {
+      "id": "attest",
+      "description": "Classify missing attestations and route incomplete records to the owner.",
+      "evidence": [
+        "Each exception has a current signed decision or an open remediation ticket."
+      ]
+    },
+    {
+      "id": "reconcile",
+      "description": "Check the current application record against the remediation decision and report gaps.",
+      "evidence": [
+        "The independent application record confirms the required state and review date."
+      ]
+    }
+  ],
+  "capabilities": [
+    "governance.review.assign",
+    "governance.finding.link",
+    "governance.review.record",
+    "governance.pull.review"
+  ]
+}

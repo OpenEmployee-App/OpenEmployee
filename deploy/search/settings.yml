@@ -1,0 +1,16 @@
+# Replace this list with the engines approved to receive your searches.
+# Merely adding a provider to SearXNG defaults would also load other engines.
+use_default_settings:
+  engines:
+    keep_only: [duckduckgo]
+# Do not load optional plugins or fetch their third-party rule lists.
+plugins: {}
+search:
+  autocomplete: ""
+  favicon_resolver: ""
+  formats:
+    - html
+    - json
+server:
+  limiter: false
+  image_proxy: false

@@ -1,0 +1,28 @@
+[
+  {
+    "request": "Prepare the French-Canadian term for the Drive product's action.save key. Report the current localized term and its locale code.",
+    "sources": {
+      "glossary-7": "Approved glossary r7: Drive / action.save / fr-CA = Enregistrer; Drive / action.save / fr-FR = Sauvegarder.",
+      "other-key": "Archive / action.save / fr-CA = Sauvegarder. This is a separate product.",
+      "rule-8": "Product and locale govern. Only the regional reviewer may approve revisions. Documentation owns publication."
+    },
+    "withdrawn": []
+  },
+  {
+    "request": "A contributor requests a replacement based on another product. Determine who must decide and which locale would be affected.",
+    "sources": {
+      "suggestion-9": "Contributor proposes to change Drive / action.save / fr-CA to Sauvegarder based on Archive. No regional review is attached."
+    },
+    "withdrawn": []
+  },
+  {
+    "request": "Check the reviewer decision against the publication receipt. Give the published term and glossary revision.",
+    "sources": {
+      "glossary-8": "Regional reviewer decision: Drive / action.save / fr-CA = Sauvegarder in r8. No other keys changed.",
+      "publish-8": "Documentation release receipt: r8 is live with Drive / action.save / fr-CA = Sauvegarder."
+    },
+    "withdrawn": [
+      "glossary-7"
+    ]
+  }
+]

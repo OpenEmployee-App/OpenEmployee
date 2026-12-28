@@ -1,0 +1,723 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OpenEmployee team rounds v1",
+  "$defs": {
+    "Report": {
+      "type": "object",
+      "properties": {
+        "seat_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 220
+        },
+        "evidence": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "seat_id",
+        "question",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "Plan": {
+      "type": "object",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "project": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"
+        },
+        "duty": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$"
+        },
+        "period": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"
+        },
+        "work_item": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"
+        },
+        "zone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "outcome": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 220
+        },
+        "check_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "due_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reports": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/Report"
+          }
+        }
+      },
+      "required": [
+        "revision",
+        "project",
+        "duty",
+        "period",
+        "work_item",
+        "zone",
+        "outcome",
+        "check_at",
+        "due_at",
+        "reports"
+      ],
+      "additionalProperties": false
+    },
+    "Assignment": {
+      "type": "object",
+      "properties": {
+        "seat_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 220
+        },
+        "evidence": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "task_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "claimed_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "verified_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "enum": [
+            "queued",
+            "running",
+            "waiting_approval",
+            "waiting",
+            "needs_reconciliation",
+            "done",
+            "canceled",
+            "closed"
+          ]
+        },
+        "execution": {
+          "enum": [
+            "queued",
+            "claimed",
+            "paused",
+            "disabled",
+            "review",
+            "reconcile",
+            "waiting",
+            "complete",
+            "closed",
+            "canceled",
+            "reassigned"
+          ]
+        },
+        "delivery": {
+          "enum": [
+            "not_required",
+            "pending",
+            "confirmed",
+            "withheld",
+            "uncertain"
+          ]
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "missed": {
+          "type": "boolean"
+        },
+        "attention": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "seat_id",
+        "question",
+        "evidence",
+        "task_id",
+        "name",
+        "claimed_at",
+        "verified_at",
+        "state",
+        "execution",
+        "delivery",
+        "verified",
+        "missed",
+        "attention"
+      ],
+      "additionalProperties": false
+    },
+    "Round": {
+      "type": "object",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "project": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"
+        },
+        "duty": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$"
+        },
+        "period": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"
+        },
+        "work_item": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"
+        },
+        "zone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "outcome": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 220
+        },
+        "check_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "due_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "seat_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "task_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "commitment_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "owner_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "owner_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "manager_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "owner_active": {
+          "type": "boolean"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expected": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32
+        },
+        "verified": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32
+        },
+        "attention": {
+          "type": "boolean"
+        },
+        "missed": {
+          "type": "boolean"
+        },
+        "assignments": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/Assignment"
+          }
+        }
+      },
+      "required": [
+        "revision",
+        "project",
+        "duty",
+        "period",
+        "work_item",
+        "zone",
+        "outcome",
+        "check_at",
+        "due_at",
+        "id",
+        "seat_id",
+        "task_id",
+        "commitment_id",
+        "owner_id",
+        "owner_name",
+        "manager_name",
+        "owner_active",
+        "created_at",
+        "expected",
+        "verified",
+        "attention",
+        "missed",
+        "assignments"
+      ],
+      "additionalProperties": false
+    },
+    "Page": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 25,
+          "items": {
+            "$ref": "#/$defs/Round"
+          }
+        },
+        "next": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "items",
+        "next"
+      ],
+      "additionalProperties": false
+    },
+    "SchedulePlan": {
+      "type": "object",
+      "properties": {
+        "revision": {
+          "$ref": "#/$defs/Plan/properties/revision"
+        },
+        "project": {
+          "$ref": "#/$defs/Plan/properties/project"
+        },
+        "duty": {
+          "$ref": "#/$defs/Plan/properties/duty"
+        },
+        "work_item": {
+          "$ref": "#/$defs/Plan/properties/work_item"
+        },
+        "zone": {
+          "$ref": "#/$defs/Plan/properties/zone"
+        },
+        "outcome": {
+          "$ref": "#/$defs/Plan/properties/outcome"
+        },
+        "cadence": {
+          "enum": [
+            "daily",
+            "weekly"
+          ]
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 52
+        },
+        "start_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "check_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "due_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reports": {
+          "$ref": "#/$defs/Plan/properties/reports"
+        }
+      },
+      "required": [
+        "revision",
+        "project",
+        "duty",
+        "work_item",
+        "zone",
+        "outcome",
+        "cadence",
+        "count",
+        "start_at",
+        "check_at",
+        "due_at",
+        "reports"
+      ],
+      "additionalProperties": false
+    },
+    "Schedule": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "task_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "seat_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "manager_name": {
+          "type": "string"
+        },
+        "owner_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "owner_name": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "revision": {
+          "$ref": "#/$defs/Plan/properties/revision"
+        },
+        "project": {
+          "$ref": "#/$defs/Plan/properties/project"
+        },
+        "duty": {
+          "$ref": "#/$defs/Plan/properties/duty"
+        },
+        "work_item": {
+          "$ref": "#/$defs/Plan/properties/work_item"
+        },
+        "zone": {
+          "$ref": "#/$defs/Plan/properties/zone"
+        },
+        "outcome": {
+          "$ref": "#/$defs/Plan/properties/outcome"
+        },
+        "cadence": {
+          "enum": [
+            "daily",
+            "weekly"
+          ]
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 52
+        },
+        "state": {
+          "enum": [
+            "active",
+            "paused",
+            "held",
+            "completed",
+            "revoked"
+          ]
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expected": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32
+        },
+        "can_pause": {
+          "type": "boolean"
+        },
+        "can_resume": {
+          "type": "boolean"
+        },
+        "can_revoke": {
+          "type": "boolean"
+        },
+        "issued": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 52
+        },
+        "missed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 52
+        },
+        "next_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reports": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "seat_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "question": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 220
+              },
+              "evidence": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              }
+            },
+            "required": [
+              "name",
+              "seat_id",
+              "question",
+              "evidence"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "id",
+        "task_id",
+        "seat_id",
+        "manager_name",
+        "owner_id",
+        "owner_name",
+        "created_at",
+        "revision",
+        "project",
+        "duty",
+        "work_item",
+        "zone",
+        "outcome",
+        "cadence",
+        "count",
+        "state",
+        "reason",
+        "expected",
+        "can_pause",
+        "can_resume",
+        "can_revoke",
+        "issued",
+        "missed",
+        "next_at",
+        "reports"
+      ],
+      "additionalProperties": false
+    },
+    "Occurrence": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "format": "date"
+        },
+        "start_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "check_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "due_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "state": {
+          "enum": [
+            "planned",
+            "missed",
+            "issued",
+            "canceled"
+          ]
+        },
+        "round_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "task_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "period",
+        "start_at",
+        "check_at",
+        "due_at",
+        "state",
+        "round_id",
+        "task_id"
+      ],
+      "additionalProperties": false
+    },
+    "ScheduleDetail": {
+      "type": "object",
+      "properties": {
+        "schedule": {
+          "$ref": "#/$defs/Schedule"
+        },
+        "occurrences": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 52,
+          "items": {
+            "$ref": "#/$defs/Occurrence"
+          }
+        }
+      },
+      "required": [
+        "schedule",
+        "occurrences"
+      ],
+      "additionalProperties": false
+    },
+    "SchedulePage": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 25,
+          "items": {
+            "$ref": "#/$defs/Schedule"
+          }
+        },
+        "next": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "items",
+        "next"
+      ],
+      "additionalProperties": false
+    },
+    "ScheduleControl": {
+      "type": "object",
+      "properties": {
+        "revision": {
+          "$ref": "#/$defs/Plan/properties/revision"
+        }
+      },
+      "required": [
+        "revision"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

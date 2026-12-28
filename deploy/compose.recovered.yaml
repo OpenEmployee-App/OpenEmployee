@@ -1,0 +1,18 @@
+# Keep using this override for a restored installation. The CLI must create
+# the artifact directory itself; an existing named-volume root is unsuitable.
+services:
+  api:
+    volumes:
+      - type: bind
+        source: ${OPENEMPLOYEE_RECOVERED_ROOT:?set OPENEMPLOYEE_RECOVERED_ROOT}/artifacts
+        target: /var/lib/openemployee
+        bind:
+          create_host_path: false
+  executor:
+    volumes:
+      - type: bind
+        source: ${OPENEMPLOYEE_RECOVERED_ROOT:?set OPENEMPLOYEE_RECOVERED_ROOT}/artifacts
+        target: /var/lib/openemployee
+        read_only: true
+        bind:
+          create_host_path: false

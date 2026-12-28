@@ -1,0 +1,63 @@
+[package]
+name = "openemployee"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+# CI-only test slices keep the complete default harness available to
+# contributors while compiling the largest test groups in separate processes.
+ci-test-jobs = []
+ci-test-rest = []
+ci-test-rest-knowledge = []
+ci-test-rest-other = []
+# Mount real handlers from a separate integration-test workspace, without
+# any additional routes, credentials or authentication shortcuts.
+api-fixtures = []
+# Requires a Linux host with unprivileged user namespaces and Poppler.
+pdf-acceptance = []
+# Requires pg_dump and pg_restore compatible with the disposable test server.
+reader-archive-acceptance = []
+
+[dependencies]
+anyhow.workspace = true
+async-stream.workspace = true
+axum.workspace = true
+chrono.workspace = true
+clap.workspace = true
+hex.workspace = true
+base64 = "0.23"
+roxmltree = "0.21"
+ring = "0.17"
+csv = "1.4"
+png = "0.18"
+scraper = { version = "0.29", default-features = false }
+zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+hmac.workspace = true
+jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
+sha2.workspace = true
+sha1 = "0.11"
+leptos.workspace = true
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+openemployee-domain.workspace = true
+openemployee-connectors.workspace = true
+openemployee-store.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+tokio.workspace = true
+uuid.workspace = true
+zeroize.workspace = true
+wasmi = { version = "2.0.6", default-features = false, features = ["stable", "std", "validate", "memory64", "auto-dispatch"] }
+
+sqlx.workspace = true
+url.workspace = true
+percent-encoding = "2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1.1", features = ["fs", "process"] }
+
+[dev-dependencies]
+rsa = "0.10"
+rand = { version = "0.10", default-features = false, features = ["sys_rng"] }
+wat = "1"

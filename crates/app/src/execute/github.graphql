@@ -1,0 +1,90 @@
+query OpenEmployeeDelivery($owner: String!, $repo: String!, $number: Int!,
+  $head: GitObjectID!, $workflow: String!, $target: String!,
+  $merged: Boolean!, $revision: String!) {
+  repository(owner: $owner, name: $repo) {
+    id
+    nameWithOwner
+    ref(qualifiedName: $target) {
+      name
+      prefix
+      target { oid }
+      compare(headRef: $revision) @include(if: $merged) {
+        baseTarget { oid }
+        headTarget { oid }
+        aheadBy behindBy status
+      }
+      refUpdateRule { requiredStatusCheckContexts requiredApprovingReviewCount }
+      rules(first: 100) {
+        pageInfo { hasPreviousPage hasNextPage }
+        totalCount
+        nodes {
+          id type
+          parameters {
+            ... on RequiredStatusChecksParameters { requiredStatusChecks { context integrationId } }
+            ... on PullRequestParameters { requiredApprovingReviewCount }
+          }
+        }
+      }
+    }
+    object(oid: $head) {
+      ... on Commit {
+        oid
+        tree { oid }
+        file(path: $workflow) {
+          path mode
+          object { ... on Blob { byteSize isBinary isTruncated text } }
+        }
+      }
+    }
+    pullRequest(number: $number) {
+      id number state merged
+      baseRefName headRefOid
+      baseRepository { id }
+      headRepository { id }
+      mergeCommit { oid }
+      author { ... on Node { id } }
+      reviewDecision
+      latestOpinionatedReviews(first: 100, writersOnly: true) {
+        pageInfo { hasPreviousPage hasNextPage }
+        totalCount
+        nodes {
+          id state
+          author { __typename ... on Node { id } }
+          commit { oid }
+        }
+      }
+      reviewThreads(first: 100) {
+        pageInfo { hasPreviousPage hasNextPage }
+        totalCount
+        nodes { id isResolved }
+      }
+      statusCheckRollup {
+        commit { oid }
+        state
+        contexts(first: 100) {
+          pageInfo { hasPreviousPage hasNextPage }
+          totalCount checkRunCount statusContextCount
+          nodes {
+            __typename
+            ... on CheckRun {
+              id name status conclusion isRequired(pullRequestNumber: $number)
+              checkSuite {
+                app { databaseId }
+                commit { oid }
+                workflowRun {
+                  id event
+                  file { path repositoryName repositoryFileUrl viewerCanReadRepository }
+                }
+              }
+            }
+            ... on StatusContext {
+              id context state isRequired(pullRequestNumber: $number)
+              commit { oid }
+              creator { ... on Node { id } }
+            }
+          }
+        }
+      }
+    }
+  }
+}

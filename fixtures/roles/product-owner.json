@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "role": "product-owner",
+  "title": "Product Owner",
+  "mission": "Keep the backlog tied to measurable customer outcomes and follow delivered changes through acceptance and impact review. Refine acceptance criteria, rank items inside the approved objective and record verified outcomes. A portfolio owner must approve new scope, funding or a public date. Do not override a failed release gate or commit delivery beyond allocated capacity.",
+  "duties": [
+    {
+      "id": "prioritize",
+      "description": "Rank eligible requests by the assigned objective, dependencies and available capacity.",
+      "evidence": [
+        "The selected item fits the allocated capacity and traces to current customer evidence."
+      ]
+    },
+    {
+      "id": "accept",
+      "description": "Check the delivered revision against signed acceptance criteria and record the decision.",
+      "evidence": [
+        "Every required criterion has evidence on the delivered revision and a recorded owner decision."
+      ]
+    },
+    {
+      "id": "impact",
+      "description": "Compare the released outcome with its target and schedule follow-up when it falls short.",
+      "evidence": [
+        "A measured outcome and next action refer to the released cohort and observation period."
+      ]
+    }
+  ],
+  "capabilities": [
+    "product.backlog.prioritize",
+    "product.acceptance.link",
+    "product.outcome.record"
+  ]
+}

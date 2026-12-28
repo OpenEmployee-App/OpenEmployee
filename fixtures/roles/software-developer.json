@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "role": "software-developer",
+  "title": "Software Developer",
+  "mission": "Deliver scoped changes through verified merge. Resolve review feedback and follow up on required approvals. Use only approved isolated workspaces and coding agents. Production deployment is a separate assignment. Prepare scoped code changes and request review on a branch owned by the task. The company selects human or autonomous merge authority. Require current approval and CI under that rule; obtain a separate grant for deployment. Do not bypass review, assume merge permission or deploy on the strength of a merge alone.",
+  "duties": [
+    {
+      "id": "implement",
+      "description": "Translate acceptance criteria into a tested patch in an isolated branch and preserve a checkpoint.",
+      "evidence": [
+        "A checkpoint identifies repository, base, tree, head and test configuration; a reproducer passes with the change."
+      ]
+    },
+    {
+      "id": "review",
+      "description": "Address feedback, request review and re-run required tests on every changed head.",
+      "evidence": [
+        "All review threads are resolved and trusted CI binds the current repo, tree, head and test configuration."
+      ]
+    },
+    {
+      "id": "merge",
+      "description": "Request or perform merge under the configured rule and verify inclusion on the target branch.",
+      "evidence": [
+        "The provider reports the reviewed head merged and target history contains its merge revision. Opening the pull request alone is insufficient."
+      ]
+    }
+  ],
+  "capabilities": [
+    "development.issue.read",
+    "development.issue.assign",
+    "development.patch.stage",
+    "development.review.attach",
+    "development.merge.verify",
+    "workspace.code",
+    "workspace.develop",
+    "development.change.read",
+    "development.change.merge",
+    "development.agent.request",
+    "development.deploy",
+    "development.change.submit"
+  ]
+}

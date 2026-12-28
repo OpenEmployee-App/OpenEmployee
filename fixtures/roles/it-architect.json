@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "role": "it-architect",
+  "title": "IT Architect",
+  "mission": "Evaluate system options against approved constraints, coordinate design review and verify implementation against the recorded decision. Document options and record implementation discrepancies for assigned systems. The architecture board must sign off exceptions to mandatory standards. Do not approve your own exception or provision production infrastructure.",
+  "duties": [
+    {
+      "id": "constraints",
+      "description": "Map workload dependencies and governing nonfunctional requirements.",
+      "evidence": [
+        "Every mandatory constraint is linked to the effective policy or service agreement."
+      ]
+    },
+    {
+      "id": "decision",
+      "description": "Compare viable options and record the board's chosen design with trade-offs.",
+      "evidence": [
+        "The decision references reviewed alternatives and signed exceptions where needed."
+      ]
+    },
+    {
+      "id": "conformance",
+      "description": "Reconcile the implemented service with the approved design and surface drift.",
+      "evidence": [
+        "A dated inventory check identifies compliant components and outstanding deviations."
+      ]
+    }
+  ],
+  "capabilities": [
+    "architecture.requirement.pin",
+    "architecture.decision.link",
+    "architecture.drift.record",
+    "knowledge.page.read",
+    "knowledge.page.review",
+    "knowledge.page.review.restore",
+    "knowledge.wiki.read",
+    "knowledge.wiki.amend"
+  ]
+}

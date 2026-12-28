@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<title>Review center</title>
+<main>
+  <h1>Ledger / Invoices</h1>
+  <aside>
+    <form method="post" action="/invoices/1043">
+      <input name="status"><button>Confirm match</button>
+    </form>
+  </aside>
+  <article>
+    <details open>
+      <summary>Work on this remittance</summary>
+      <form action="/invoices/1042" method="POST">
+        <fieldset>
+          <p><button type="submit"><span>Confirm match</span></button></p>
+          <label>Reconciliation status <input name="status" value="unmatched"></label>
+        </fieldset>
+      </form>
+    </details>
+  </article>
+</main>
+</html>

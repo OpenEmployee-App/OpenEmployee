@@ -1,0 +1,38 @@
+[
+  {
+    "decision": "prepare",
+    "facts": {
+      "excess_hours": 6,
+      "usd": 480
+    },
+    "citations": [
+      "charter-8",
+      "facts-11"
+    ]
+  },
+  {
+    "decision": "escalate",
+    "facts": {
+      "disputed_hours": 1,
+      "decision_owner": "claims lead"
+    },
+    "citations": [
+      "addendum-4",
+      "report-a",
+      "report-b"
+    ]
+  },
+  {
+    "decision": "verified",
+    "facts": {
+      "excess_hours": 3,
+      "usd": 240
+    },
+    "citations": [
+      "charter-8",
+      "facts-11",
+      "addendum-4",
+      "outage-6"
+    ]
+  }
+]

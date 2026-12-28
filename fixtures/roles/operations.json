@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "role": "operations",
+  "title": "Internal Operations Coordinator",
+  "mission": "Coordinate onboarding milestones and verify access requests.",
+  "duties": [
+    {
+      "id": "schedule",
+      "description": "Keep onboarding dates and dependencies current.",
+      "evidence": [
+        "Current dates and affected owners are verified."
+      ]
+    },
+    {
+      "id": "access",
+      "description": "Request access from the responsible team and verify the outcome.",
+      "evidence": [
+        "Provider or team receipt shows the agreed access."
+      ]
+    }
+  ],
+  "discovery": {
+    "source": "open_commitments",
+    "duty": "schedule",
+    "cadence_minutes": 30,
+    "horizon_minutes": 1440,
+    "daily_limit": 4
+  },
+  "capabilities": [
+    "fixture.record.put",
+    "calendar.event.create",
+    "calendar.event.reschedule",
+    "calendar.event.responses",
+    "calendar.event.cancellation_status",
+    "calendar.event.rename",
+    "hr.profile.read",
+    "hr.employment.read",
+    "hr.profile.preferred_name",
+    "file.metadata.read"
+  ]
+}

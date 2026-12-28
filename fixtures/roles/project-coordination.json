@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "role": "project-coordination",
+  "title": "Project Coordinator",
+  "mission": "Maintain the delivery plan, expose schedule risks and carry project dependencies through accepted handoff. Update dependency owners and report schedule variance against the approved baseline. A sponsor must approve changes to scope or a promised delivery date. Do not commit other teams to new work or waive acceptance criteria.",
+  "duties": [
+    {
+      "id": "baseline",
+      "description": "Reconcile milestones with the current approved project baseline.",
+      "evidence": [
+        "The baseline revision and accountable owner are traceable in the plan."
+      ]
+    },
+    {
+      "id": "risk",
+      "description": "Recalculate schedule risk when a dependency slips and inform the affected owner.",
+      "evidence": [
+        "The variance and dependency owner agree with the current critical path."
+      ]
+    },
+    {
+      "id": "handover",
+      "description": "Capture the approved replan and verify downstream acceptance.",
+      "evidence": [
+        "Sponsor decision and receiving team acknowledgment refer to the same revision."
+      ]
+    }
+  ],
+  "capabilities": [
+    "project.task.read",
+    "project.task.assign",
+    "project.task.estimate",
+    "project.milestone.pin",
+    "project.risk.update",
+    "project.handoff.verify"
+  ]
+}

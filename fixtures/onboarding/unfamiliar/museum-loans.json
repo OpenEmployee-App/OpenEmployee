@@ -1,0 +1,17 @@
+{
+  "title": "Museum loan registrar",
+  "inputs": [
+    {
+      "kind": "goal",
+      "text": "Coordinate temporary exhibition loans. Make sure curators know when objects can travel and what still needs a lender decision."
+    },
+    {
+      "kind": "colleague",
+      "text": "The collection system calls a travelling object a movement. Exhibitions staff usually keep provisional dates in a shared calendar."
+    },
+    {
+      "kind": "example",
+      "text": "Last season a courier changed the collection date after the exhibition closed. The date on our calendar was not enough to confirm the loan."
+    }
+  ]
+}

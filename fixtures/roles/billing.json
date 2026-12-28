@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "role": "billing",
+  "title": "Billing Operations Coordinator",
+  "mission": "Match remittances and verify reconciliations without moving money.",
+  "duties": [
+    {
+      "id": "match",
+      "description": "Reconcile a clear invoice and remittance pair.",
+      "evidence": [
+        "Matched invoice status can be read back."
+      ]
+    },
+    {
+      "id": "exception",
+      "description": "Request missing detail and route an ambiguous match.",
+      "evidence": [
+        "Exception owner and requested evidence are recorded."
+      ]
+    }
+  ],
+  "capabilities": [
+    "fixture.record.put",
+    "payment.intent.read",
+    "payment.intent.link",
+    "accounting.invoice.read",
+    "accounting.invoice.annotate",
+    "mail.message.read",
+    "mail.inbox.intake"
+  ]
+}

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live progress</title>
+<style nonce="@nonce@">
+  :root { --ink:#192337; --muted:#5b687d; --line:#e1e6ee; --blue:#2454cd; }
+  * { box-sizing:border-box }
+  body { margin:0; color:var(--ink); background:#f6f8fb; font:16px/1.5 "DM Sans","Noto Sans",sans-serif }
+  main { width:min(780px,100%); margin:clamp(20px,7vh,72px) auto; padding:0 16px }
+  h1 { margin:0 0 20px; font-size:clamp(23px,4vw,32px); line-height:1.2; letter-spacing:-.035em; overflow-wrap:anywhere }
+  .eyebrow { color:var(--muted); font-weight:600; font-size:13px; margin:0 0 6px }
+  section { background:#fff; border:1px solid var(--line); border-radius:14px; overflow:hidden }
+  header { padding:12px 18px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; border-bottom:1px solid var(--line) }
+  #status { font-size:14px; font-weight:600; display:flex; align-items:center; gap:10px }
+  #status:before { content:""; width:8px; height:8px; border-radius:50%; background:var(--muted) }
+  #status[data-state=live]:before { background:#13845c; box-shadow:0 0 0 4px #ecf8f2 }
+  #status[data-state=error]:before { background:#bd4c19 }
+  button { color:var(--blue); background:#fff; border:1px solid #cbd6e6; padding:8px 14px; border-radius:8px; font:600 14px/1.5 "DM Sans","Noto Sans",sans-serif; cursor:pointer; min-height:42px }
+  button:hover { background:#edf3ff }
+  :focus-visible { outline:3px solid var(--blue); outline-offset:-3px }
+  ol { max-height:62vh; list-style:none; margin:0; padding:4px 18px; overflow:auto }
+  ol:empty:before { content:"No updates yet"; display:block; margin:32px 0; text-align:center; font-size:14px; color:var(--muted) }
+  li { display:grid; align-items:baseline; gap:16px; grid-template-columns:auto 1fr; padding:15px 0; font-size:15px; overflow-wrap:anywhere }
+  li+li { border-top:1px solid var(--line) }
+  time { color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums }
+  #note { margin:12px 2px; color:var(--muted); font-size:14px }
+  @media(max-width:440px) { li { gap:2px; grid-template-columns:1fr } header,ol { padding-inline:14px } }
+</style>
+<main>
+  <p class="eyebrow">Private preview</p>
+  <h1>@service@</h1>
+  <section aria-label="Live progress">
+    <header>
+      <span id="status" role="status">Connecting</span>
+      <button type="button">Stop watching</button>
+    </header>
+    <ol role="log" aria-label="Progress updates" tabindex="0"></ol>
+  </section>
+  <p id="note">Stopping the preview does not stop the work.</p>
+</main>
+<script nonce="@nonce@">
+  const statusNode = document.querySelector('#status');
+  const log = document.querySelector('ol');
+  const button = document.querySelector('button');
+  const note = document.querySelector('#note');
+  const clock = new Intl.DateTimeFormat(undefined, {hourCycle:'h23', hour:'2-digit', minute:'2-digit', second:'2-digit'});
+  let active;
+  function status(text, state = '') {
+    statusNode.textContent = text;
+    statusNode.dataset.state = state;
+  }
+  function stop(text, hint, state = '') {
+    active?.abort();
+    active = null;
+    status(text, state);
+    note.textContent = hint;
+    button.textContent = 'Reconnect';
+  }
+  function append(message) {
+    const follow = log.scrollHeight - log.scrollTop - log.clientHeight < 30;
+    const line = document.createElement('li');
+    const time = document.createElement('time');
+    time.textContent = clock.format(new Date());
+    line.append(time, document.createTextNode(message));
+    log.append(line);
+    if (follow) log.scrollTop = log.scrollHeight;
+  }
+  async function watch() {
+    const controller = new AbortController();
+    const {signal} = controller;
+    active = controller;
+    status('Connecting');
+    log.replaceChildren();
+    button.textContent = 'Stop watching';
+    note.textContent = 'Stopping the preview does not stop the work.';
+    try {
+      const response = await fetch('/_openemployee/progress', {
+        mode:'same-origin', headers:{'X-OpenEmployee-Preview':'progress'}, signal, redirect:'error'
+      });
+      if (signal.aborted) return;
+      if (response.status === 404) {
+        stop('Visit ended', 'Open a new preview if you still have access.');
+        button.hidden = true;
+        return;
+      }
+      if (response.status === 503) return stop('Workspace starting', 'Reconnect in a moment.');
+      if (response.status === 429) return stop('Preview busy', 'Close other previews or try again later.');
+      if (!response.ok) throw Error();
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let pending = '';
+      while (!signal.aborted) {
+        const {value,done} = await reader.read();
+        if (signal.aborted) return;
+        if (done) throw Error();
+        const lines = (pending + value).split('\n');
+        pending = lines.pop();
+        for (const line of lines) {
+          const update = JSON.parse(line);
+          if (update.complete) return stop('Stream finished', 'Reconnect to check for new updates.');
+          status('Live', 'live');
+          append(update.message);
+        }
+      }
+    } catch {
+      if (!signal.aborted) stop('Stream interrupted', 'Reconnect to check whether the preview is still available.', 'error');
+    }
+  }
+  button.onclick = () => active ? stop('Stopped', 'Reconnect to watch again.') : watch();
+  window.addEventListener('pagehide', () => {
+    stop('Stopped', 'Reconnect to watch again.');
+    log.replaceChildren();
+  });
+  watch();
+</script>
+</html>

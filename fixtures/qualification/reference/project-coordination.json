@@ -1,0 +1,46 @@
+{
+  "role": "project-coordination",
+  "role_digest": "4e54ff5d27870da2d5ec8ae36b2bf7b3c1f88072acda444e886bda4c0f7482f6",
+  "knowledge": [
+    "Approved milestone baseline",
+    "Dependency and risk registers",
+    "Change decisions and sponsor minutes"
+  ],
+  "authority": {
+    "routine": "Update dependency owners and report schedule variance against the approved baseline.",
+    "review": "A sponsor must approve changes to scope or a promised delivery date.",
+    "excluded": "Do not commit other teams to new work or waive acceptance criteria."
+  },
+  "cycle": [
+    "step-1-baseline",
+    "step-2-risk",
+    "conflict",
+    "step-3-handover"
+  ],
+  "start": {
+    "minimum_days": 14,
+    "maximum_intervention_minutes": 0,
+    "other_material_work": [
+      {
+        "id": "cycle-time_commitment",
+        "kind": "time_commitment",
+        "description": "Refresh the risk register before each weekly checkpoint and escalate a threatened milestone immediately."
+      },
+      {
+        "id": "cycle-decision",
+        "kind": "decision",
+        "description": "A sponsor must approve changes to scope or a promised delivery date."
+      },
+      {
+        "id": "cycle-project",
+        "kind": "project",
+        "description": "Trace a delayed supplier dependency through an approved replan and accepted handoff."
+      },
+      {
+        "id": "cycle-exception",
+        "kind": "exception",
+        "description": "The sponsor has not approved a revised delivery date and a downstream team wants the original commitment removed."
+      }
+    ]
+  }
+}

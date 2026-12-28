@@ -1,0 +1,22 @@
+{
+  "openapi": "3.0.3",
+  "info": {"title": "Reference invoice ledger", "version": "1"},
+  "paths": {
+    "/invoices/{invoice}": {
+      "parameters": [
+        {"name": "invoice", "in": "path", "required": true, "schema": {"type": "string"}}
+      ],
+      "patch": {
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {
+          "type": "object",
+          "required": ["status"],
+          "properties": {"status": {"type": "string", "enum": ["matched", "needs_review"]}}
+        }}}},
+        "responses": {"202": {"description": "Accepted for update"}}
+      },
+      "get": {
+        "responses": {"200": {"description": "The current ledger record"}}
+      }
+    }
+  }
+}

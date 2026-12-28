@@ -1,0 +1,18 @@
+# Optional: provide a runtime-compatible whisper.cpp tree and model offline.
+# Only the networkless document reader receives these mounts.
+services:
+  pdf:
+    mem_limit: 3g
+    volumes:
+      - type: bind
+        source: ${OPENEMPLOYEE_READER_TOOLS:?set OPENEMPLOYEE_READER_TOOLS}
+        target: /opt/reader
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${OPENEMPLOYEE_WHISPER_MODEL:?set OPENEMPLOYEE_WHISPER_MODEL}
+        target: /opt/whisper.bin
+        read_only: true
+        bind:
+          create_host_path: false

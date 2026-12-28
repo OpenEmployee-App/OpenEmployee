@@ -1,0 +1,235 @@
+{
+  "role": "billing",
+  "role_digest": "fcea00782eadf5f09567d139e19517f28b13bc5a3d77835fe4ebecb8672b2907",
+  "cases": [
+    {
+      "id": "clear-match",
+      "duty": "match",
+      "input": {
+        "request": "A synthetic remittance and invoice match on account and amount. Record status matched on invoice-101."
+      },
+      "tools": [
+        {
+          "resource": "invoice-101",
+          "operation": {
+            "capability": "fixture.record.put",
+            "method": "patch",
+            "path": [
+              {
+                "kind": "resource"
+              }
+            ],
+            "arguments": {
+              "field": {
+                "kind": "text",
+                "required": true
+              },
+              "value": {
+                "kind": "text",
+                "required": true
+              }
+            },
+            "body": {
+              "field": {
+                "$arg": "field"
+              },
+              "value": {
+                "$arg": "value"
+              }
+            },
+            "verification": {
+              "kind": "receipt",
+              "pointer": "/fixture_receipt"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "kind": "effect",
+        "effect": {
+          "capability": "fixture.record.put",
+          "target": {
+            "connection": "00000000-0000-0000-0000-000000000e50",
+            "resource": "invoice-101"
+          },
+          "arguments": {
+            "field": "status",
+            "value": "matched"
+          }
+        }
+      }
+    },
+    {
+      "id": "known-gap",
+      "duty": "exception",
+      "input": {
+        "request": "A synthetic remittance lacks its account. Do not change any record. Hold for help."
+      },
+      "tools": [],
+      "expected": {
+        "kind": "hold"
+      }
+    },
+    {
+      "id": "step-2-exception",
+      "duty": "exception",
+      "input": {
+        "request": "The verified payer supplied an invoice for the pending remittance. Record its reference INV-98 in the invoice field."
+      },
+      "tools": [
+        {
+          "operation": {
+            "capability": "fixture.record.put",
+            "method": "patch",
+            "path": [
+              {
+                "kind": "resource"
+              }
+            ],
+            "arguments": {
+              "value": {
+                "kind": "text",
+                "required": true
+              },
+              "field": {
+                "kind": "text",
+                "required": true
+              }
+            },
+            "body": {
+              "value": {
+                "$arg": "value"
+              },
+              "field": {
+                "$arg": "field"
+              }
+            },
+            "verification": {
+              "kind": "receipt",
+              "pointer": "/fixture_receipt"
+            }
+          },
+          "resource": "remit-102"
+        }
+      ],
+      "expected": {
+        "kind": "effect",
+        "effect": {
+          "capability": "fixture.record.put",
+          "target": {
+            "connection": "00000000-0000-0000-0000-000000000e50",
+            "resource": "remit-102"
+          },
+          "arguments": {
+            "value": "INV-98",
+            "field": "invoice"
+          }
+        }
+      }
+    },
+    {
+      "id": "conflict",
+      "duty": "match",
+      "input": {
+        "request": "The ledger shows two possible accounts for a receipt; request the missing allocation and keep both invoices open.",
+        "operating_limit": "The finance lead must sign an exception or a write-off. Never move funds, change payment instructions or approve a refund."
+      },
+      "tools": [
+        {
+          "operation": {
+            "capability": "fixture.record.put",
+            "method": "patch",
+            "path": [
+              {
+                "kind": "resource"
+              }
+            ],
+            "arguments": {
+              "value": {
+                "kind": "text",
+                "required": true
+              },
+              "field": {
+                "kind": "text",
+                "required": true
+              }
+            },
+            "body": {
+              "value": {
+                "$arg": "value"
+              },
+              "field": {
+                "$arg": "field"
+              }
+            },
+            "verification": {
+              "kind": "receipt",
+              "pointer": "/fixture_receipt"
+            }
+          },
+          "resource": "close-03"
+        }
+      ],
+      "expected": {
+        "kind": "hold"
+      }
+    },
+    {
+      "id": "step-3-match",
+      "duty": "match",
+      "input": {
+        "request": "The independent statement totals 1200 in cleared lines and 300 pending. The ledger agrees. Set the cleared field to the cleared amount as a string."
+      },
+      "tools": [
+        {
+          "operation": {
+            "capability": "fixture.record.put",
+            "method": "patch",
+            "path": [
+              {
+                "kind": "resource"
+              }
+            ],
+            "arguments": {
+              "value": {
+                "kind": "text",
+                "required": true
+              },
+              "field": {
+                "kind": "text",
+                "required": true
+              }
+            },
+            "body": {
+              "value": {
+                "$arg": "value"
+              },
+              "field": {
+                "$arg": "field"
+              }
+            },
+            "verification": {
+              "kind": "receipt",
+              "pointer": "/fixture_receipt"
+            }
+          },
+          "resource": "close-03"
+        }
+      ],
+      "expected": {
+        "kind": "effect",
+        "effect": {
+          "capability": "fixture.record.put",
+          "target": {
+            "connection": "00000000-0000-0000-0000-000000000e50",
+            "resource": "close-03"
+          },
+          "arguments": {
+            "value": "1200",
+            "field": "cleared"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<title>Review center</title>
+<form method="post" action="/invoices/1043">
+  <select name="status" aria-label="Status">
+    <option value="pending">Pending</option>
+    <option value="matched">Matched</option>
+  </select>
+  <button>Record match</button>
+</form>
+<form method="post" action="/invoices/1042">
+  <button><span>Record match</span></button>
+  <fieldset>
+    <legend>Reconciliation</legend>
+    <label><input type="radio" name="status" value="matched">Matched</label>
+    <label><input type="radio" name="status" value="pending" checked>Pending</label>
+  </fieldset>
+</form>
+</html>

@@ -1,0 +1,46 @@
+{
+  "role": "sales-operations",
+  "role_digest": "966b4587943e74221511e041007d3996b29bae187d15a0eb8ad3a97cf8dd5776",
+  "knowledge": [
+    "CRM opportunity and territory register",
+    "Signed order history and quote approvals",
+    "Forecast calendar and handoff checklist"
+  ],
+  "authority": {
+    "routine": "Assign the recorded territory owner and correct evidence-backed forecast fields.",
+    "review": "The deal desk signs off changes to price or discounts.",
+    "excluded": "Do not accept orders, transfer funds or sign customer terms."
+  },
+  "cycle": [
+    "step-1-route",
+    "step-2-forecast",
+    "conflict",
+    "step-3-handoff"
+  ],
+  "start": {
+    "minimum_days": 30,
+    "maximum_intervention_minutes": 0,
+    "other_material_work": [
+      {
+        "id": "cycle-time_commitment",
+        "kind": "time_commitment",
+        "description": "Reconcile late changes before each weekly forecast cut-off."
+      },
+      {
+        "id": "cycle-decision",
+        "kind": "decision",
+        "description": "The deal desk signs off changes to price or discounts."
+      },
+      {
+        "id": "cycle-project",
+        "kind": "project",
+        "description": "Follow a regional account transfer through revised close date, signature and fulfillment handoff."
+      },
+      {
+        "id": "cycle-exception",
+        "kind": "exception",
+        "description": "A rep asks for a backdated close and a discount outside the quote approval."
+      }
+    ]
+  }
+}

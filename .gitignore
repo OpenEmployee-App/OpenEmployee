@@ -1,0 +1,14 @@
+/target/
+/.oe-ci-tools/
+/enterprise/target/
+/dist/
+/.openemployee/
+/.env
+/.env.*
+!/.env.example
+*.pem
+*.key
+*.qcow2
+*.qcow2.*
+*.db
+*.db-*

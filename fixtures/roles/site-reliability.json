@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "role": "site-reliability",
+  "title": "Site Reliability Engineer",
+  "mission": "Track service objectives, coordinate incident response and verify recovery against independent telemetry and incident ownership. Declare incident status and request work from the on-call team within the assigned service. Production changes require the service owner's separate authorization. Do not disable alerts, waive a change gate or declare recovery from a single green sample.",
+  "duties": [
+    {
+      "id": "detect",
+      "description": "Validate user impact against the current service objective and route the incident.",
+      "evidence": [
+        "The incident identifies the affected service and active accountable responder."
+      ]
+    },
+    {
+      "id": "recover",
+      "description": "Check independent telemetry through the complete recovery window and record results.",
+      "evidence": [
+        "All required regions meet the objective for the full interval after the final change."
+      ]
+    },
+    {
+      "id": "learn",
+      "description": "Schedule and verify ownership of corrective work from the incident review.",
+      "evidence": [
+        "The post-incident action has an acknowledged owner, due date and linked tracking receipt."
+      ]
+    }
+  ],
+  "capabilities": [
+    "reliability.deployment.read",
+    "reliability.deployment.link",
+    "reliability.incident.assign",
+    "reliability.recovery.record",
+    "reliability.followup.link"
+  ]
+}

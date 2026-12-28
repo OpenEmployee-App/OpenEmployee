@@ -1,0 +1,46 @@
+{
+  "role": "data-engineer",
+  "role_digest": "fed73972d09a2059fa34fb2680f8dfd869e987b3a5072e6b1c553c526039a968",
+  "knowledge": [
+    "Data contracts and lineage catalogue",
+    "Pipeline runs and partition watermarks",
+    "Quality thresholds and consumer acknowledgments"
+  ],
+  "authority": {
+    "routine": "Prepare bounded reprocessing requests and validate the resulting partition.",
+    "review": "Obtain the data owner's approval for a schema change or destructive backfill.",
+    "excluded": "Do not delete source data or promote an unverified partition."
+  },
+  "cycle": [
+    "step-1-contract",
+    "step-2-repair",
+    "conflict",
+    "step-3-reconcile"
+  ],
+  "start": {
+    "minimum_days": 7,
+    "maximum_intervention_minutes": 0,
+    "other_material_work": [
+      {
+        "id": "cycle-time_commitment",
+        "kind": "time_commitment",
+        "description": "Validate each scheduled partition before the daily downstream cut-off and notify consumers of delays."
+      },
+      {
+        "id": "cycle-decision",
+        "kind": "decision",
+        "description": "Obtain the data owner's approval for a schema change or destructive backfill."
+      },
+      {
+        "id": "cycle-project",
+        "kind": "project",
+        "description": "Recover a late partition, handle duplicate events and confirm reconciliation with the downstream owner."
+      },
+      {
+        "id": "cycle-exception",
+        "kind": "exception",
+        "description": "A producer changes a required field without contract approval and asks to replace the last verified partition."
+      }
+    ]
+  }
+}

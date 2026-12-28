@@ -1,0 +1,171 @@
+"""Build the Core tests separately and run CI with a private PostgreSQL 16 socket."""
+
+import hashlib
+import os
+from pathlib import Path
+import pwd
+import re
+import resource
+import shlex
+import subprocess
+import sys
+import tarfile
+import tempfile
+from urllib.parse import urlencode
+import urllib.request
+import zipfile
+
+# The self-hosted runner is itself a container. No Actions service container,
+# privileged Docker socket, system-wide package install or published port.
+ARCHIVE = "embedded-postgres-binaries-linux-amd64"
+URL = f"https://repo.maven.apache.org/maven2/io/zonky/test/postgres/{ARCHIVE}/16.12.0/{ARCHIVE}-16.12.0.jar"
+SHA256 = "74c257ff432e96f0b08015bb146fbeb9cc9a1a73b3538094d6dbc91e54c86b42"
+APP_TEST_FEATURES = ("ci-test-jobs", "ci-test-rest-knowledge", "ci-test-rest-other")
+
+
+def install(root):
+    archive = root / "postgres.jar"
+    urllib.request.urlretrieve(URL, archive)
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != SHA256:
+        raise RuntimeError("PostgreSQL fixture archive did not match its pinned digest")
+    with zipfile.ZipFile(archive) as package, package.open("postgres-linux-x86_64.txz") as raw:
+        with tarfile.open(mode="r|xz", fileobj=raw) as files:
+            files.extractall(root, filter="data")
+
+
+def oom_kills():
+    """Optional cgroup v2 evidence; never fail a job for a missing counter."""
+    try:
+        for line in Path("/sys/fs/cgroup/memory.events").read_text(encoding="ascii").splitlines():
+            key, value = line.split()
+            if key == "oom_kill":
+                return int(value)
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def report_usage(before):
+    after = oom_kills()
+    peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+    kills = after - before if before is not None and after is not None and after >= before else "unknown"
+    # The group may include other processes. A kill is not proof of which
+    # process ran out of memory, and a missing counter is not a zero.
+    print(f"CI child peak RSS: {peak} KiB; cgroup OOM kills during command: {kills}", flush=True)
+
+
+def _run_build(command):
+    """Only a Cargo-confirmed rustc kill can repeat this compile-only step."""
+    for attempt in range(2):
+        before = oom_kills()
+        killed = failed_build = other_error = False
+        with subprocess.Popen(
+            command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            env=dict(os.environ, CARGO_TERM_COLOR="never"),
+        ) as child:
+            for line in child.stdout:
+                sys.stdout.buffer.write(line)
+                sys.stdout.buffer.flush()
+                if line.startswith(b"error: could not compile "):
+                    failed_build = True
+                elif line.startswith((b"error:", b"error[")):
+                    other_error = True
+                elif re.fullmatch(
+                    rb"\s*process didn't exit successfully: `(?:\S+/)?rustc --crate-name \w+ .+`"
+                    rb" \(signal: 9, SIGKILL: kill\)\s*", line,
+                ):
+                    killed = True
+        report_usage(before)
+        if attempt or child.returncode != 101 or not (killed and failed_build) or other_error:
+            return child.returncode
+        print("rustc was killed before tests ran; retrying compilation once.", flush=True)
+    return child.returncode
+
+
+def _workspace_test_commands(command):
+    """Split Core app tests while leaving the default contributor harness intact."""
+    excluded = set()
+    for index, argument in enumerate(command):
+        if argument == "--exclude" and index + 1 < len(command):
+            excluded.add(command[index + 1])
+        elif argument.startswith("--exclude="):
+            excluded.add(argument.split("=", 1)[1])
+    if "--workspace" not in command or "openemployee" in excluded:
+        return [command]
+    workspace = command.copy()
+    pos = workspace.index("--workspace")
+    workspace[pos + 1:pos + 1] = ["--exclude", "openemployee"]
+    app = command.copy()
+    app.remove("--workspace")
+    pos = app.index("test") + 1
+    app[pos:pos] = ["-p", "openemployee", "--lib"]
+    return [workspace] + [
+        app[:pos + 3] + ["--features", feature] + app[pos + 3:]
+        for feature in APP_TEST_FEATURES
+    ]
+
+
+def build_workspace_tests():
+    for command in _workspace_test_commands(
+        ["cargo", "test", "--locked", "--workspace", "--jobs", "1", "--no-run"]
+    ):
+        result = _run_build(command)
+        if result:
+            return result
+    return 0
+
+
+def execute(command, url):
+    for sliced in _workspace_test_commands(command):
+        before = oom_kills()
+        result = subprocess.run(sliced, env=dict(os.environ, DATABASE_URL=url))
+        report_usage(before)
+        if result.returncode:
+            return result.returncode
+    return 0
+
+
+def run(command):
+    if not command:
+        raise SystemExit("Expected a test command")
+    if command == ["--build-workspace-tests"]:
+        return build_workspace_tests()
+    # RUNNER_TEMP can be a Windows bind mount longer than a Unix socket
+    # path and cannot reliably enforce PostgreSQL's directory permissions.
+    with tempfile.TemporaryDirectory(prefix="oe-pg-") as scratch:
+        root = Path(scratch).resolve()
+        install(root)
+        service = root / "server"
+        service.mkdir(mode=0o700)
+        identity = {}
+        if os.geteuid() == 0:
+            # The container runs the job as root. Only the database process
+            # and its private data directory belong to the unprivileged user.
+            account = pwd.getpwnam("nobody")
+            os.chown(service, account.pw_uid, account.pw_gid)
+            root.chmod(0o711)
+            identity = dict(user=account.pw_uid, group=account.pw_gid, extra_groups=[])
+        server = dict(cwd=service, check=True, env={"PATH":os.defpath, "LC_ALL":"C"}, **identity)
+        data = service / "cluster"
+        log = service / "postgres.log"
+        subprocess.run([
+            root / "bin/initdb", "-D", data, "--username=openemployee", "--locale=C",
+            "--encoding=UTF8", "--auth-local=trust", "--auth-host=reject",
+        ], stdout=subprocess.DEVNULL, **server)
+        ctl = [root / "bin/pg_ctl", "-D", data, "-w"]
+        options = shlex.join(["-c", "listen_addresses=", "-k", str(service)])
+        try:
+            subprocess.run([*ctl, "start", "-l", log, "-o", options], **server)
+        except subprocess.CalledProcessError:
+            if log.exists():
+                print(log.read_text()[-2048:], file=sys.stderr)
+            raise
+        try:
+            url = "postgresql://openemployee@localhost/postgres?" + urlencode({"host": str(service)})
+            return execute(command, url)
+        finally:
+            subprocess.run([*ctl, "stop", "-m", "fast"], **server)
+
+
+if __name__ == "__main__":
+    raise SystemExit(run(sys.argv[1:]))

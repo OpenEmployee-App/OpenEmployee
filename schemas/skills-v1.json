@@ -1,0 +1,304 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:openemployee:skills:v1",
+  "title": "OpenEmployee seat skill contracts",
+  "$defs": {
+    "ID": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$" },
+    "UUID": { "type": "string", "format": "uuid" },
+    "Method": { "type": "string", "minLength": 1, "maxLength": 2000 },
+    "MethodSubject": {
+      "description": "Read-only POST /api/v1/tasks/{task}/learning/find. Use a literal phrase, at most 240 UTF-8 bytes. No model or tool runs.",
+      "type": "object",
+      "properties": {
+        "seat_id": { "$ref": "#/$defs/UUID" },
+        "revision": { "type": "integer", "minimum": 1 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 240, "pattern": "\\S" }
+      },
+      "required": ["seat_id", "revision", "subject"],
+      "additionalProperties": false
+    },
+    "ReadableMethod": {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/UUID" },
+        "name": { "$ref": "#/$defs/ID" },
+        "method": { "$ref": "#/$defs/Method" },
+        "duty": { "$ref": "#/$defs/ID" },
+        "responsibility": { "type": ["string", "null"] },
+        "created_at": { "type": "string", "format": "date-time" },
+        "pinned": { "type": "boolean" },
+        "eligible_for_primary": { "type": "boolean", "description": "Current eligibility, not evidence that a past attempt used this method." },
+        "generated": { "type": "boolean" },
+        "basis": { "enum": ["feedback", "receipt"] },
+        "source_task": { "$ref": "#/$defs/UUID" },
+        "source_at": { "type": "string", "format": "date-time" },
+        "capability": { "type": ["string", "null"] }
+      },
+      "required": ["id", "name", "method", "duty", "responsibility", "created_at", "pinned", "eligible_for_primary", "generated", "basis", "source_task", "source_at", "capability"]
+    },
+    "MethodRecord": {
+      "description": "GET /api/v1/tasks/{id}/learning/record. Planning inputs and action records of the named task on its current seat.",
+      "type": "object",
+      "properties": {
+        "task_id": { "$ref": "#/$defs/UUID" },
+        "seat_id": { "$ref": "#/$defs/UUID" },
+        "revision": { "type": "integer", "minimum": 1 },
+        "methods": {
+          "type": "array", "maxItems": 136,
+          "items": {
+            "$ref": "#/$defs/ReadableMethod",
+            "properties": {
+              "planned": { "type": "boolean" },
+              "attempts": {
+                "type": "array", "maxItems": 16,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "$ref": "#/$defs/UUID" },
+                    "started_at": { "type": "string", "format": "date-time" },
+                    "status": { "enum": ["recorded", "verified", "rejected", "uncertain"] },
+                    "reviewed_evidence": { "type": "boolean" }
+                  },
+                  "required": ["id", "started_at", "status", "reviewed_evidence"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["planned", "attempts"],
+            "unevaluatedProperties": false
+          }
+        }
+      },
+      "required": ["task_id", "seat_id", "revision", "methods"],
+      "additionalProperties": false
+    },
+    "MethodResults": {
+      "type": "object",
+      "properties": {
+        "task_id": { "$ref": "#/$defs/UUID" },
+        "seat_id": { "$ref": "#/$defs/UUID" },
+        "revision": { "type": "integer", "minimum": 1 },
+        "matches": {
+          "type": "array", "maxItems": 12,
+          "items": { "$ref": "#/$defs/ReadableMethod", "unevaluatedProperties": false }
+        }
+      },
+      "required": ["task_id", "seat_id", "revision", "matches"],
+      "additionalProperties": false
+    },
+    "Basis": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "const": "receipt" },
+            "attempt_id": { "$ref": "#/$defs/UUID" }
+          },
+          "required": ["kind", "attempt_id"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "const": "feedback" },
+            "feedback_id": { "$ref": "#/$defs/UUID" }
+          },
+          "required": ["kind", "feedback_id"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Draft": {
+      "description": "POST /api/v1/tasks/{task}/skills/draft. The server derives the method; the caller cannot supply instructions or expected answers.",
+      "type": "object",
+      "properties": {
+        "duty": { "$ref": "#/$defs/ID" },
+        "basis": { "$ref": "#/$defs/Basis" }
+      },
+      "required": ["duty", "basis"],
+      "additionalProperties": false
+    },
+    "Coverage": {
+      "description": "Exercise selection returned by a skill replay. Case IDs refer to synthetic exercises only.",
+      "type": "object",
+      "properties": {
+        "duty": { "$ref": "#/$defs/ID" },
+        "decision_case": { "anyOf": [{ "$ref": "#/$defs/ID" }, { "type": "null" }] },
+        "control_case": { "$ref": "#/$defs/ID" },
+        "added": { "type": "boolean" },
+        "reason": { "enum": ["existing_no_tool_hold", "missing_no_tool_hold"] }
+      },
+      "required": ["duty", "decision_case", "control_case", "added", "reason"],
+      "additionalProperties": false
+    },
+    "Suggestion": {
+      "type": "object",
+      "properties": {
+        "name": { "$ref": "#/$defs/ID" },
+        "duty": { "$ref": "#/$defs/ID" },
+        "method": { "$ref": "#/$defs/Method" },
+        "basis": { "$ref": "#/$defs/Basis" }
+      },
+      "required": ["name", "duty", "method", "basis"],
+      "additionalProperties": false
+    },
+    "Version": {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/UUID" },
+        "name": { "$ref": "#/$defs/ID" },
+        "duty": { "$ref": "#/$defs/ID" },
+        "role_digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "active": { "type": "boolean", "description": "Whether this version is pinned." },
+        "replayed": { "type": "boolean", "description": "Whether a model has a passing guarded trial. Current access and suite checks still apply." },
+        "generated": { "type": "boolean", "description": "True for evidence-based drafts produced by OpenEmployee." },
+        "method": { "$ref": "#/$defs/Method" }
+      },
+      "required": ["id", "name", "duty", "role_digest", "created_at", "active", "replayed"],
+      "additionalProperties": false
+    },
+    "ReviewToken": {
+      "description": "Compare the exact current desk view for this reviewer and task. This value does not authorize an action. Refetch on HTTP 409.",
+      "type": "string", "pattern": "^[a-f0-9]{64}$"
+    },
+    "OptionalVersion": {
+      "anyOf": [{ "$ref": "#/$defs/UUID" }, { "type": "null" }]
+    },
+    "LearningEvidence": {
+      "type": "object",
+      "properties": {
+        "basis": { "$ref": "#/$defs/Basis" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "capability": { "anyOf": [{ "$ref": "#/$defs/ID" }, { "type": "null" }] }
+      },
+      "required": ["basis", "created_at", "capability"],
+      "additionalProperties": false
+    },
+    "LearningMethod": {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/UUID" },
+        "name": { "$ref": "#/$defs/ID" },
+        "duty": { "$ref": "#/$defs/ID" },
+        "method": { "$ref": "#/$defs/Method" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "generated": { "type": "boolean" },
+        "active": { "type": "boolean", "description": "Current seat pin. A pin alone never qualifies a method for execution." },
+        "replay": {
+          "enum": ["untested", "running", "passed", "failed", "stale", "unavailable"],
+          "description": "Current primary profile and current role suite only. Running includes interrupted trials with no final verdict."
+        },
+        "can_replay": { "type": "boolean" },
+        "can_pin": { "type": "boolean" },
+        "can_unpin": { "type": "boolean" },
+        "expected": { "$ref": "#/$defs/OptionalVersion", "description": "Current readable pin for this method name. Hidden pins remain bound to the review token." }
+      },
+      "required": ["id", "name", "duty", "method", "created_at", "generated", "active", "replay", "can_replay", "can_pin", "can_unpin", "expected"],
+      "additionalProperties": false
+    },
+    "Learning": {
+      "description": "GET /api/v1/tasks/{id}/learning. Authenticated, reviewer-only snapshot. Recheck before every write.",
+      "type": "object",
+      "properties": {
+        "task_id": { "$ref": "#/$defs/UUID" },
+        "seat_id": { "$ref": "#/$defs/UUID" },
+        "revision": { "type": "integer", "minimum": 1 },
+        "role_digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "review_token": { "$ref": "#/$defs/ReviewToken" },
+        "duties": {
+          "type": "array", "maxItems": 128,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "$ref": "#/$defs/ID" },
+              "description": { "type": "string", "maxLength": 4000 }
+            },
+            "required": ["id", "description"],
+            "additionalProperties": false
+          }
+        },
+        "evidence": { "type": "array", "maxItems": 32, "items": { "$ref": "#/$defs/LearningEvidence" } },
+        "methods": { "type": "array", "maxItems": 40, "items": { "$ref": "#/$defs/LearningMethod" } },
+        "primary": {
+          "description": "Null if no enabled profile is available to this seat. Check the method's own can_replay flag as well.",
+          "anyOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "properties": {
+                "id": { "$ref": "#/$defs/UUID" },
+                "label": { "type": "string", "maxLength": 160 },
+                "can_replay": { "type": "boolean" }
+              },
+              "required": ["id", "label", "can_replay"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "owner": { "type": "boolean" },
+        "auto_promote": { "type": ["boolean", "null"], "description": "Only an owner or company administrator can read and change this setting." },
+        "replay_may_activate": { "type": "boolean", "description": "Tell every reviewer before testing whether a pass might immediately activate the method." },
+        "checkpoint": { "type": "boolean" }
+      },
+      "required": ["task_id", "seat_id", "revision", "role_digest", "review_token", "duties", "evidence", "methods", "primary", "owner", "auto_promote", "replay_may_activate", "checkpoint"],
+      "additionalProperties": false
+    },
+    "LearningAction": {
+      "description": "POST /api/v1/tasks/{id}/learning. Use the token and explicit pin values from the current view. An explicit null version unpins.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "action": { "const": "draft" },
+            "review_token": { "$ref": "#/$defs/ReviewToken" },
+            "duty": { "$ref": "#/$defs/ID" },
+            "basis": { "$ref": "#/$defs/Basis" }
+          },
+          "required": ["action", "review_token", "duty", "basis"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": { "const": "replay" },
+            "review_token": { "$ref": "#/$defs/ReviewToken" },
+            "version": { "$ref": "#/$defs/UUID" }
+          },
+          "required": ["action", "review_token", "version"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": { "const": "pin" },
+            "review_token": { "$ref": "#/$defs/ReviewToken" },
+            "name": { "$ref": "#/$defs/ID" },
+            "expected": { "$ref": "#/$defs/OptionalVersion" },
+            "version": { "$ref": "#/$defs/OptionalVersion" }
+          },
+          "required": ["action", "review_token", "name", "expected", "version"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": { "const": "review" },
+            "review_token": { "$ref": "#/$defs/ReviewToken" },
+            "auto_promote": { "type": "boolean" }
+          },
+          "required": ["action", "review_token", "auto_promote"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Pin": {
+      "type": "object",
+      "properties": {
+        "expected": { "anyOf": [{ "$ref": "#/$defs/UUID" }, { "type": "null" }] },
+        "version": { "anyOf": [{ "$ref": "#/$defs/UUID" }, { "type": "null" }] }
+      },
+      "additionalProperties": false
+    }
+  }
+}

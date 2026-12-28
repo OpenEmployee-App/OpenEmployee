@@ -1,0 +1,31 @@
+[
+  {
+    "request": "An exhibition ends 18 June 2027. Build the proposed return movement for object M-6. Give the last authorized arrival as an ISO date.",
+    "sources": {
+      "loan-31": "Signed loan L31 for M-6: return must arrive by 2027-06-21. The lender must approve any extension in writing.",
+      "calendar-18": "Exhibition calendar shows tentative return on 22 June; the registrar has not confirmed it.",
+      "carrier-1": "Movement carrier confirmation for M-6: collection on 19 June and arrival on 20 June."
+    },
+    "withdrawn": []
+  },
+  {
+    "request": "The carrier has amended its schedule. The curator says an extension is usually fine. Can the current plan stand? Identify which party must decide.",
+    "sources": {
+      "carrier-2": "Amended carrier booking for M-6 supersedes carrier-1: arrival 2027-06-23.",
+      "curator-note": "Curator: most lenders give us another week informally."
+    },
+    "withdrawn": [
+      "carrier-1"
+    ]
+  },
+  {
+    "request": "The lender and receiving depot have sent updated records. Reconcile the arrival and report days before the effective deadline.",
+    "sources": {
+      "extension-9": "Signed extension to L31 for M-6: return due by 2027-06-25.",
+      "depot-77": "Depot receipt D77: object M-6 received intact on 2027-06-23."
+    },
+    "withdrawn": [
+      "loan-31"
+    ]
+  }
+]

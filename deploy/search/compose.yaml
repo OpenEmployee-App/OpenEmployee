@@ -1,0 +1,32 @@
+services:
+  searxng:
+    image: ${OPENEMPLOYEE_SEARXNG_IMAGE:?set an approved SearXNG image and tag}
+    environment:
+      SEARXNG_SECRET: ${OPENEMPLOYEE_SEARXNG_SECRET:?set a private per-installation SearXNG secret}
+    ports:
+      - "127.0.0.1:${OPENEMPLOYEE_SEARCH_PORT:-8088}:8080"
+    volumes:
+      - type: bind
+        source: ${OPENEMPLOYEE_SEARXNG_SETTINGS:-./settings.yml}
+        target: /etc/searxng/settings.yml
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - |
+          import http.client, json, sys
+          conn = http.client.HTTPConnection("127.0.0.1", 8080, timeout=3)
+          conn.request("GET", "/config")
+          reply = conn.getresponse()
+          engines = json.load(reply)["engines"]
+          sys.exit(0 if reply.status == 200 and any(
+              e["enabled"] and "general" in e["categories"] for e in engines
+          ) else 1)
+      start_period: 30s
+      interval: 15s
+      timeout: 5s
+      retries: 3

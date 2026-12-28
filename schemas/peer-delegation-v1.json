@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OpenEmployee handoffs and tracker delegation v1",
+  "$defs": {
+    "Id": {"type": "string", "format": "uuid"},
+    "Digest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "Duty": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$"},
+    "Capability": {"enum": ["tracker.issue.read", "tracker.issue.rename"]},
+    "Handoff": {
+      "type": "object",
+      "properties": {
+        "revision": {"type": "integer", "minimum": 1},
+        "destination": {"$ref": "#/$defs/Id"},
+        "title": {"type": "string", "minLength": 1, "maxLength": 220},
+        "shared_context": {"type": "object"},
+        "commitment_id": {"type": ["string", "null"], "format": "uuid"}
+      },
+      "required": ["revision", "destination", "title", "shared_context"],
+      "additionalProperties": false
+    },
+    "Offer": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/Id", "not": {"const": "00000000-0000-0000-0000-000000000000"}},
+        "revision": {"type": "integer", "minimum": 1},
+        "commitment_id": {"$ref": "#/$defs/Id"},
+        "destination": {"$ref": "#/$defs/Id"},
+        "source_duty": {"$ref": "#/$defs/Duty"},
+        "recipient_duty": {"$ref": "#/$defs/Duty"},
+        "title": {"type": "string", "minLength": 1, "maxLength": 160},
+        "instruction": {"type": "string", "minLength": 1, "maxLength": 512},
+        "capability": {"$ref": "#/$defs/Capability"},
+        "expires_at": {"type": "string", "format": "date-time"}
+      },
+      "required": ["id", "revision", "commitment_id", "destination", "source_duty", "recipient_duty", "title", "instruction", "capability", "expires_at"],
+      "additionalProperties": false
+    },
+    "Acceptance": {
+      "type": "object",
+      "properties": {
+        "digest": {"$ref": "#/$defs/Digest"},
+        "max_open_tasks": {"type": "integer", "minimum": 1, "maximum": 16},
+        "effect": {
+          "type": "object",
+          "properties": {
+            "capability": {"$ref": "#/$defs/Capability"},
+            "target": {
+              "type": "object",
+              "properties": {
+                "connection": {"$ref": "#/$defs/Id"},
+                "resource": {"type": "string", "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9._:@=+!~-]{1,192}$"}
+              },
+              "required": ["connection", "resource"],
+              "additionalProperties": false
+            },
+            "arguments": {"type": "object"}
+          },
+          "required": ["capability", "target", "arguments"],
+          "additionalProperties": false,
+          "if": {"properties": {"capability": {"const": "tracker.issue.read"}}},
+          "then": {"properties": {"arguments": {"maxProperties": 0}}},
+          "else": {"properties": {"arguments": {
+            "properties": {"title": {"type": "string", "maxLength": 4096}},
+            "required": ["title"],
+            "additionalProperties": false
+          }}}
+        }
+      },
+      "required": ["digest", "effect", "max_open_tasks"],
+      "additionalProperties": false
+    },
+    "OwnerView": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/Id"},
+        "digest": {"$ref": "#/$defs/Digest"},
+        "status": {"enum": ["offered", "accepted", "assigned", "reviewed", "expired", "revoked"]},
+        "source_seat": {"$ref": "#/$defs/Id"},
+        "destination": {"$ref": "#/$defs/Id"},
+        "title": {"type": "string", "minLength": 1, "maxLength": 160},
+        "instruction": {"type": "string", "minLength": 1, "maxLength": 512},
+        "capability": {"$ref": "#/$defs/Capability"},
+        "recipient_duty": {"$ref": "#/$defs/Duty"},
+        "expires_at": {"type": "string", "format": "date-time"},
+        "verified_at": {"type": ["string", "null"], "format": "date-time"},
+        "task_id": {"$ref": "#/$defs/Id"},
+        "commitment_id": {"$ref": "#/$defs/Id"},
+        "acceptance": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/Acceptance"}]},
+        "child_id": {"type": ["string", "null"], "format": "uuid"}
+      },
+      "required": ["id", "digest", "status", "source_seat", "destination", "title", "instruction", "capability", "recipient_duty", "expires_at", "verified_at"],
+      "anyOf": [{"required": ["task_id", "commitment_id"]}, {"required": ["acceptance", "child_id"]}],
+      "dependentRequired": {
+        "task_id": ["commitment_id"], "commitment_id": ["task_id"],
+        "acceptance": ["child_id"], "child_id": ["acceptance"]
+      },
+      "additionalProperties": false
+    },
+    "SenderView": {
+      "$ref": "#/$defs/OwnerView",
+      "not": {"required": ["acceptance"]}
+    },
+    "ReceiverView": {
+      "$ref": "#/$defs/OwnerView",
+      "not": {"required": ["task_id"]}
+    },
+    "OwnerPage": {
+      "type": "object",
+      "properties": {
+        "items": {"type": "array", "maxItems": 25, "items": {"$ref": "#/$defs/OwnerView"}},
+        "next": {"type": ["string", "null"], "format": "uuid"}
+      },
+      "required": ["items", "next"],
+      "additionalProperties": false
+    }
+  }
+}

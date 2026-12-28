@@ -1,0 +1,17 @@
+{
+  "title": "Conference interpreter coordinator",
+  "inputs": [
+    {
+      "kind": "responsibility",
+      "text": "Arrange language coverage for conference sessions and keep the scheduling desk aware of gaps."
+    },
+    {
+      "kind": "sop",
+      "text": "Use the confirmed programme and the signed availability register. Escalate unresolved staffing issues to the language lead."
+    },
+    {
+      "kind": "example",
+      "text": "A live panel switched languages after speaker substitutions last year. One interpreter on the rota had the right languages in the wrong direction."
+    }
+  ]
+}

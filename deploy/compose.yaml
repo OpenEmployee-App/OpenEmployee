@@ -1,0 +1,127 @@
+name: openemployee
+x-application: &application
+  image: ${OPENEMPLOYEE_IMAGE:-openemployee:local}
+  build:
+    context: ..
+    target: community
+  restart: unless-stopped
+  stop_signal: SIGINT
+  stop_grace_period: 100s
+  environment: &application-environment
+    DATABASE_URL: ${OPENEMPLOYEE_DATABASE_URL:?set OPENEMPLOYEE_DATABASE_URL}
+    OPENEMPLOYEE_CREDENTIAL_KEY_FILE: /secrets/credential-key
+    OPENEMPLOYEE_PDF_WORKER: socket
+    OPENEMPLOYEE_PASSKEY_ORIGIN: ${OPENEMPLOYEE_PASSKEY_ORIGIN:-}
+  volumes:
+    - ${OPENEMPLOYEE_CREDENTIAL_KEY_FILE:?set OPENEMPLOYEE_CREDENTIAL_KEY_FILE}:/secrets/credential-key:ro
+  depends_on:
+    db:
+      condition: service_healthy
+    pdf:
+      condition: service_healthy
+
+# Pollers and delivery workers have no artifact store or document reader.
+x-worker: &worker
+  <<: *application
+  environment:
+    DATABASE_URL: ${OPENEMPLOYEE_DATABASE_URL:?set OPENEMPLOYEE_DATABASE_URL}
+    OPENEMPLOYEE_CREDENTIAL_KEY_FILE: /secrets/credential-key
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  pdf:
+    image: ${OPENEMPLOYEE_IMAGE:-openemployee:local}
+    restart: unless-stopped
+    command: ["pdf-worker"]
+    network_mode: none
+    read_only: true
+    # Hide the anonymous data volume inherited from the PostgreSQL client image.
+    tmpfs:
+      - /var/lib/postgresql/data:ro,noexec,nosuid,nodev,size=4096,mode=000
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 896m
+    pids_limit: 64
+    environment:
+      TOKIO_WORKER_THREADS: "2"
+    volumes:
+      - pdf:/run/openemployee-pdf
+    healthcheck:
+      test: ["CMD", "openemployee", "pdf-worker", "--check"]
+      interval: 10s
+      start_period: 5s
+      start_interval: 1s
+      timeout: 3s
+      retries: 10
+  db:
+    image: ${OPENEMPLOYEE_DATABASE_IMAGE:-postgres:16-alpine}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: openemployee
+      POSTGRES_USER: openemployee
+      POSTGRES_PASSWORD: ${OPENEMPLOYEE_DB_PASSWORD:?set OPENEMPLOYEE_DB_PASSWORD}
+      # Allow the temporary initialization server to checkpoint on slow storage.
+      PGCTLTIMEOUT: "360"
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "openemployee", "-d", "openemployee"]
+      start_period: 600s
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  api:
+    <<: *application
+    environment:
+      <<: *application-environment
+      OPENEMPLOYEE_API_DATABASE_CONNECTIONS: ${OPENEMPLOYEE_API_DATABASE_CONNECTIONS:-16}
+      OPENEMPLOYEE_REQUIRE_ACTIVITY_CONSENT: ${OPENEMPLOYEE_REQUIRE_ACTIVITY_CONSENT:-false}
+    command: ["serve", "--listen", "0.0.0.0:8080", "--artifact-root", "/var/lib/openemployee"]
+    ports:
+      - "127.0.0.1:${OPENEMPLOYEE_HTTP_PORT:-8080}:8080"
+    volumes:
+      - ${OPENEMPLOYEE_CREDENTIAL_KEY_FILE:?set OPENEMPLOYEE_CREDENTIAL_KEY_FILE}:/secrets/credential-key:ro
+      - artifacts:/var/lib/openemployee
+      - pdf:/run/openemployee-pdf:ro
+  hook-delivery:
+    <<: *worker
+    profiles: [hooks]
+    command: ["hook-delivery"]
+  knowledge-poller:
+    <<: *worker
+    profiles: [knowledge]
+    command: ["knowledge-poller"]
+  mail-poller:
+    <<: *worker
+    profiles: [mail]
+    command: ["mail-poller"]
+  mattermost-poller:
+    <<: *worker
+    profiles: [mattermost]
+    command: ["mattermost-poller"]
+  tracker-poller:
+    <<: *worker
+    profiles: [tracker]
+    command: ["tracker-poller"]
+  slack-delivery:
+    <<: *worker
+    profiles: [slack]
+    command: ["slack-delivery"]
+  teams-delivery:
+    <<: *worker
+    profiles: [teams]
+    command: ["teams-delivery"]
+  executor:
+    <<: *application
+    command: ["executor", "--artifact-root", "/var/lib/openemployee"]
+    volumes:
+      - ${OPENEMPLOYEE_CREDENTIAL_KEY_FILE:?set OPENEMPLOYEE_CREDENTIAL_KEY_FILE}:/secrets/credential-key:ro
+      - artifacts:/var/lib/openemployee:ro
+      - pdf:/run/openemployee-pdf:ro
+
+volumes:
+  database:
+  artifacts:
+  pdf:

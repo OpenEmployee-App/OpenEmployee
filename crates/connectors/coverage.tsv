@@ -1,0 +1,63 @@
+registry_id	provider	module	modes	fixture	exercises	endpoint	boundary
+CONFLUENCE	confluence	confluence	DSR	tests/confluence.rs:cloud_space_selects_current_pages_and_refuses_wrong_space_or_cursor	DSR	Cloud /wiki/api/v2	Cloud current pages only; no DC, macros or attachments
+NOTION	notion	notion	DSR	tests/notion.rs:select_a_page_and_reread_its_current_direct_text_blocks,resumes_nested_tables_then_siblings_and_provider_pages_under_the_current_reader	DSR	/v1	Selected page, up to eight containing blocks; no child pages or synced copies
+BOOKSTACK	bookstack	bookstack	DSR	tests/provider_auth.rs:bookstack_filters_before_loading_markdown_and_never_returns_the_token_secret	DSR	/api	Page Markdown or raw_html only; no expanded includes, image or attachment bodies
+CANVAS	canvas	canvas	DSR	tests/collections.rs:canvas_numeric_slug_cannot_override_page_id_or_locked_state	DSR	/api/v1	Published unlocked course pages; no submissions
+CODA	coda	coda	DSR	tests/collections.rs:coda_rechecks_visible_pages_and_rejects_partial_content	DSR	/apis/v1	Visible canvas pages; no linked tables or embeds
+DOCUMENT360	document360	document360	DSR	tests/published.rs:document360_explicit_published_translation_rejects_drafts_and_fallbacks	DSR	Regional /v2	Public published translations; no protected translations
+DISCOURSE	discourse	discourse	DSR	tests/forums.rs:discourse_withholds_restricted_or_recategorized_topics	DSR	Forum root	Category opening posts only; no private messages
+GITBOOK	gitbook	gitbook	DSR	tests/curated_content.rs:gitbook_does_not_expand_hidden_content_or_mix_revisions	DSR	/v1/spaces/SPACE_ID	Active visible pages only; no conditional content
+SLAB	slab	slab	DSRQ	tests/workplace_knowledge.rs:slab_preserves_text_and_rejects_a_different_organization	DSRQ	/v1	Text inserts only; no embedded objects
+LUMAPPS	lumapps	lumapps	DSR	tests/intranet.rs:lumapps_only_indexes_the_selected_instances_live_language	DSR	Cell /_ah/api/lumsites/v1	Visible LIVE text widgets in the selected locale
+OUTLINE	outline	outline	DSRQ	tests/outline.rs:outline_collection_binding_and_published_state_survive_search_and_reread	DSRQ	/api	Published documents only; excludes drafts and archives
+AXERO	axero	axero	DSR	tests/intranet.rs:axero_rejects_ignored_entity_or_space_filters	DSR	/api	Published wiki pages; no comments or activities
+MEDIAWIKI	mediawiki	wiki	DSRQ	tests/wiki.rs:mediawiki_verifies_namespace_and_refuses_suppressed_revisions	DSRQ	Directory containing api.php	Main revision source; excludes transclusions and hidden revisions
+WIKIPEDIA	wikipedia	wiki	DSRQ	tests/wiki.rs:public_wikipedia_is_explicit_and_uses_namespace_scoped_search	DSRQ	Language site /w	Main revision; no link traversal
+LOOPIO	loopio	loopio	DSR	tests/workplace_knowledge.rs:loopio_questions_and_answers_remain_stack_bound	DSR	/data/v2	Question and answer only; verification bounded to ten pages
+GOOGLE_SITES	google.sites	web	DSR	src/web.rs:public_page_sdk_reads_the_bound_tls_origin_and_detects_changed_text	DSR	Exact public sites.google.com HTTPS page	No private pages, redirects or site crawl
+GURU	guru	guru	DSR	tests/published.rs:guru_verifies_card_folder_membership_and_rejects_link_scope_changes	DSR	/api/v1	Folder cards only; no nested folders or files
+DRUPAL_WIKI	drupal	drupal	DSR	tests/curated_content.rs:drupal_uses_processed_published_content_only	DSR	/jsonapi	Published processed bodies; no raw editor text or linked resources
+SHAREPOINT	sharepoint	graph_files	DSR	tests/graph_files.rs:graph_file_downloads_never_receive_the_bearer_or_bypass_item_rechecks,graph_files_confirm_only_same_drive_moves_or_explicit_deletions,graph_children_refuse_failed_pages_and_stalled_continuations_before_download	DSR	Graph /v1.0/sites/SITE_ID/drive	Selected drive folder; text children only
+ONEDRIVE	onedrive	graph_files	DSR	tests/graph_files.rs:graph_file_downloads_never_receive_the_bearer_or_bypass_item_rechecks,graph_files_confirm_only_same_drive_moves_or_explicit_deletions,graph_children_refuse_failed_pages_and_stalled_continuations_before_download	DSR	Graph /v1.0/me/drive	Delegated direct text files; no shortcuts or recursion
+GOOGLE_DRIVE	google.drive	drive	DSRQ	tests/drive.rs:discover_scan_and_search_with_bound_drive_filter_and_export,changed_or_moved_during_download_never_returns_stale_bytes	DSRQ	Drive /drive/v3	Direct text files and Docs exports; no shortcuts or recursive scan
+DROPBOX	dropbox	dropbox	DSR	tests/cloud_files.rs:dropbox_checks_folder_identity_and_file_revision_after_the_transfer	DSR	api.dropboxapi.com/2	Direct text files only; no recursive scan
+BOX	box	box_cloud	DSR	tests/cloud_files.rs:box_version_downloads_are_anonymous_and_cross_origin_redirects_are_rejected	DSR	/2.0	Direct text files only; approved download host
+S3	s3	s3	DSR	tests/s3.rs:signed_reads_bind_bucket_key_and_entity_tag_across_s3_compatible_providers	DSR	Regional bucket endpoint	UTF-8 text objects with ETag; no binary extraction
+GOOGLE_CLOUD_STORAGE	google.cloud_storage	gcs	DSR	tests/gcs.rs:gcs_keys_remain_one_segment_and_generation_replacements_lose_the_read	DSR	/storage/v1/b/BUCKET	Pinned object generation; text only
+EGNYTE	egnyte	egnyte	DSR	tests/enterprise_storage.rs:egnyte_uses_group_id_for_identity_and_rejects_changed_entry_ids	DSR	/pubapi/v1	Direct text files; discovery starts at Shared
+OCI_STORAGE	oci.storage	s3	DSR	tests/s3.rs:signed_reads_bind_bucket_key_and_entity_tag_across_s3_compatible_providers	DSR	S3-compatible regional bucket	S3-compatible text objects only; no native OCI policies
+R2	r2	s3	DSR	tests/s3.rs:signed_reads_bind_bucket_key_and_entity_tag_across_s3_compatible_providers	DSR	S3-compatible bucket; region auto	Text objects only; no custom domain downloads
+AZURE_DATALAKE	azure.datalake	azure_lake	DSR	tests/enterprise_storage.rs:azure_follows_the_header_cursor_and_rejects_a_replaced_object	DSR	DFS filesystem endpoint	Recursive text paths with ETag; no SAS URLs
+SMB	smb	smb	DSR	src/smb/tests.rs:smb_sdk_reopens_the_bound_share_and_checks_the_mount_after_every_read	DSR	smb://ALIAS	Linux operator mount; no nested folders or native SMB client
+JIRA	jira.cloud	jira	DSRQ	tests/jira.rs:cloud_search_is_project_bound_and_extracts_only_visible_adf_text	DSRQ	OAuth site prefix before /rest/api/3	Summary and ADF description; no restricted comments
+JIRA	jira.data_center	jira	DSRQ	tests/jira.rs:data_center_reconciles_server_offsets_and_fails_on_stalled_page	DSRQ	Installation root before /rest/api/2	Summary and wiki text; server versions not live-qualified
+ZENDESK	zendesk	zendesk	DSR	tests/collections.rs:zendesk_tickets_must_still_belong_to_the_configured_customer	DSR	/api/v2	Organization ticket descriptions; no comment history, notes or attachments
+AIRTABLE	airtable	airtable	DSR	tests/records.rs:airtable_scopes_even_single_record_reads_to_one_current_text_field	DSR	/v0	One selected text field; no linked records or formulas
+LINEAR	linear	linear	DSRQ	tests/linear.rs:linear_uses_variables_checks_each_team_and_rejects_partial_graphql_results	DSRQ	api.linear.app	Team issues; no comments or attachments
+FRESHDESK	freshdesk	freshdesk	DSR	tests/provider_auth.rs:freshdesk_authorization_is_local_and_a_capped_group_is_not_a_complete_scan	DSR	/api/v2	Ticket subjects and descriptions; group search capped at 300
+ASANA	asana	asana	DSR	tests/project_tasks.rs:asana_checks_each_projects_membership_and_uses_only_offsets	DSR	app.asana.com/api/1.0	Task names, notes and completion; no comments
+TESTRAIL	testrail	testrail	DSR	tests/forums.rs:testrail_verifies_project_and_suite_before_showing_test_steps,testrail_resumes_suites_before_advancing_to_the_next_active_project,testrail_rejects_incomplete_case_pages_and_archived_collections,testrail_keeps_expected_results_distinct_when_flat_text_is_unchanged	DSR	Installation root before index.php	Case field and step citations within one active suite; no shared steps or test runs
+CLICKUP	clickup	clickup	DSR	tests/project_tasks.rs:clickup_rechecks_the_authorized_workspace	DSR	/api/v2	Workspace tasks including closed; no custom fields
+YOUTRACK	youtrack	youtrack	DSR	tests/project_tasks.rs:youtrack_scans_only_the_projects_selected_fields	DSR	/api	Project issue summaries and descriptions; no custom fields
+PRODUCTBOARD	productboard	productboard	DSR	tests/knowledge_sources.rs:productboard_limits_field_selection_and_rejects_archived_entities	DSR	/v2	Active features or initiatives; excludes relations and custom fields
+SLACK	slack	slack	DRQ	tests/federation.rs:slack_scopes_queries_by_membership_and_rejects_cross_channel_results	DRQ	Web API /api	Membership scoped phrase search; top-level messages only; never persist
+TEAMS	teams	teams	DSR	tests/teams.rs:teams_checks_both_channel_coordinates_and_does_not_expand_files_or_deleted_messages	DSR	Graph /v1.0	Channel roots; replies, chats and file permissions separate
+GMAIL	google.gmail	gmail	DSRQ	tests/gmail.rs:gmail_rechecks_mailbox_and_extracts_one_visible_inline_body	DSRQ	Gmail /gmail/v1	One label; inline MIME text only, no attachments
+OUTLOOK	microsoft.graph	outlook	DSR	tests/outlook.rs:immutable_mail_identity_and_exact_folder_are_required	DSR	Graph /v1.0	Delegated mailbox; top-level mail folders, text only
+IMAP	imap	imap	DSR	src/imap/tests.rs:imap_sdk_reconnects_over_tls_and_revalidates_uidvalidity	DSR	imaps://HOST:993	EXAMINE and PEEK; inline body only, 1 MiB limit
+DISCORD	discord	discord	DSR	tests/channels.rs:discord_history_excludes_private_or_unrelated_channels	DSR	/api/v10/channels/CHANNEL_ID	Guild channel text only; bot scope is not user membership
+XENFORO	xenforo	xenforo	DSR	tests/forums.rs:xenforo_restarts_if_the_listing_reorders_during_hydration	DSR	/api	Visible first posts; no private replies or attachments
+ZULIP	zulip	zulip	DSRQ	tests/channels.rs:zulip_search_is_narrowed_before_request_and_private_results_are_rejected	DSRQ	/api/v1	Subscribed channels; no private messages
+ZOOM	zoom	zoom	DSR	tests/meeting_sources.rs:zoom_binds_occurrence_and_refuses_unrelated_download_hosts	DSR	/v2	Completed occurrence transcripts in recording window; no media
+FIREFLIES	fireflies	fireflies	DSRQ	tests/knowledge_sources.rs:fireflies_verifies_the_owner_and_keeps_sentence_offsets_without_attendee_profiles	DSRQ	API root before /graphql	Timecoded sentences; no recordings or speaker inference
+SALESFORCE	salesforce	salesforce	DSR	tests/records.rs:salesforce_uses_fixed_soql_and_does_not_substitute_another_object	DSR	/services/data/vVERSION	Fixed fields only; no related objects or arbitrary SOQL
+HUBSPOT	hubspot	hubspot	DSRQ	tests/records.rs:hubspot_object_probes_are_independent_and_omit_other_properties	DSRQ	/crm/v3	Company and deal descriptions; no deal values or associations
+GONG	gong	gong	DSR	tests/meeting_sources.rs:gong_transcript_ids_must_match_the_selected_calls	DSR	Regional /v2	Visible transcripts; no recordings or linked CRM records
+HIGHSPOT	highspot	highspot	DSR	tests/workplace_knowledge.rs:highspot_rechecks_download_rights_and_spot_after_file_transfer	DSR	Regional /v1.0	Text downloads only; membership verification limited to five pages
+GITHUB	github.issues	github	DSR	tests/github.rs:repository_scope_scan_and_identity_bound_read	DSR	/repos/OWNER/REPO	Issues and PR bodies; no code, review threads or comments
+GITLAB	gitlab	gitlab	DSRQ	tests/repositories.rs:gitlab_issue_iids_are_local_to_project	DSRQ	/api/v4	Project issues only; excludes comments and repository files
+BITBUCKET	bitbucket	bitbucket	DSR	tests/repositories.rs:bitbucket_fork_cannot_substitute_source_for_destination	DSR	Cloud /2.0/repositories/WORKSPACE/REPO	Destination PR title and body only; no diff or comments
+WEB	web	web	DSR	src/web.rs:public_page_sdk_reads_the_bound_tls_origin_and_detects_changed_text	DSR	Exact public HTTPS page	Single visible page; no crawling, scripts or private sites
+FILE	file	files	publish	../app/tests/file_review.rs:file_reader_requires_review_before_search_and_hides_the_pending_upload	publish	Local reviewed upload	Published extraction only; originals not retained by import
+BRAINTRUST	braintrust	braintrust	DSR	tests/curated_content.rs:braintrust_rechecks_current_rows_without_returning_trace_metadata	DSR	/v1	Dataset inputs and expected outputs only; ten verification pages
+-	onyx	onyx	Q	tests/federation.rs:scoped_onyx_results_are_distinct_transient_sections	Q	Existing installation /api	Optional transient document-set search; no pagination or durable IDs

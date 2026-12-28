@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OpenEmployee worker event hook v1",
+  "$defs": {
+    "id": { "type": "string", "format": "uuid" },
+    "event": {
+      "enum": [
+        "task.assigned", "task.waiting", "task.held", "task.revised",
+        "task.canceled", "task.outcome_proposed", "task.outcome_verified",
+        "task.manually_closed", "task.human_review_requested",
+        "effect.waiting_approval", "effect.uncertain", "effect.reconciled",
+        "commitment.recorded", "commitment.fulfilled", "artifact.published"
+      ]
+    }
+  },
+  "type": "object",
+  "properties": {
+    "version": { "const": 1 },
+    "hook_id": { "$ref": "#/$defs/id" },
+    "delivery_id": { "$ref": "#/$defs/id" }
+  },
+  "required": ["version", "kind", "hook_id", "delivery_id"],
+  "oneOf": [
+    {
+      "properties": { "kind": { "const": "challenge" } }
+    },
+    {
+      "properties": {
+        "kind": { "const": "event" },
+        "seat_id": { "$ref": "#/$defs/id" },
+        "task_id": { "$ref": "#/$defs/id" },
+        "revision": { "type": "integer", "minimum": 1 },
+        "sequence": { "type": "integer", "minimum": 1 },
+        "event": { "$ref": "#/$defs/event" },
+        "occurred_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seat_id", "task_id", "revision", "sequence", "event", "occurred_at"]
+    }
+  ],
+  "unevaluatedProperties": false
+}

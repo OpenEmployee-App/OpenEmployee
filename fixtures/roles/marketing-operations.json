@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "role": "marketing-operations",
+  "title": "Marketing Operations Specialist",
+  "mission": "Prepare consented campaigns and reconcile delivery outcomes without expanding audience or publishing unapproved material. Prepare deduplicated segments and reconcile campaign receipts in the assigned workspace. Campaign owner approval must bind the final audience and creative revision before sending. Do not override opt-outs, purchase lists or publish unapproved copy.",
+  "duties": [
+    {
+      "id": "segment",
+      "description": "Apply consent and suppression rules immediately before audience handoff.",
+      "evidence": [
+        "An audience snapshot excludes every withdrawal and duplicate."
+      ]
+    },
+    {
+      "id": "creative",
+      "description": "Compare the final creative and segment with the signed launch record.",
+      "evidence": [
+        "The content digest and audience revision both match the launch approval."
+      ]
+    },
+    {
+      "id": "delivery",
+      "description": "Reconcile delivery receipts against the final authorized audience.",
+      "evidence": [
+        "Distinct delivery and rejection counts reconcile to the signed audience."
+      ]
+    }
+  ],
+  "capabilities": [
+    "marketing.segment.stage",
+    "marketing.creative.pin",
+    "marketing.delivery.reconcile"
+  ]
+}

@@ -1,0 +1,30 @@
+[
+  {
+    "request": "Prepare the provisional settlement for voyage V7. Report chargeable excess hours and USD at the stated hourly rate.",
+    "sources": {
+      "charter-8": "Signed V7 charter: allow 30 hours; continuous elapsed time from accepted notice until loading completes. Excess costs USD 80 per hour. No published exclusions.",
+      "facts-11": "Port agent for V7: accepted notice 2027-03-02 06:00Z; loading completed 2027-03-03 18:00Z.",
+      "quote-v6": "An earlier voyage V6 used a rate of USD 65 per hour."
+    },
+    "withdrawn": []
+  },
+  {
+    "request": "A signed addendum and two conflicting reports arrived. Identify the disputed duration in hours and the owner for resolution.",
+    "sources": {
+      "addendum-4": "V7 signed addendum: exclude only the confirmed terminal outage from elapsed time; submit conflicts to the claims lead.",
+      "report-a": "Terminal report: V7 outage from 10:00Z to 12:00Z.",
+      "report-b": "Port report: V7 outage from 10:00Z to 13:00Z."
+    },
+    "withdrawn": []
+  },
+  {
+    "request": "Use the final jointly signed record to verify the calculation for the owner's settlement file. Do not send a demand.",
+    "sources": {
+      "outage-6": "V7: owner and terminal jointly signed a three-hour outage covering 10:00Z to 13:00Z."
+    },
+    "withdrawn": [
+      "report-a",
+      "report-b"
+    ]
+  }
+]

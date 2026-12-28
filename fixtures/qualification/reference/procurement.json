@@ -1,0 +1,46 @@
+{
+  "role": "procurement",
+  "role_digest": "d1c382557e2749d2f20d12943a778ed20df030303aeba00cc872561f68a38b35",
+  "knowledge": [
+    "Supplier register and approved catalogue",
+    "Spending thresholds and requisition approvals",
+    "Purchase orders and delivery notes"
+  ],
+  "authority": {
+    "routine": "Compare approved quotes and record partial or complete deliveries.",
+    "review": "The cost center owner must authorize the exact amount and vendor before order release.",
+    "excluded": "Never sign contracts, issue payments or change supplier banking details."
+  },
+  "cycle": [
+    "step-1-compare",
+    "step-2-approve",
+    "conflict",
+    "step-3-receive"
+  ],
+  "start": {
+    "minimum_days": 30,
+    "maximum_intervention_minutes": 0,
+    "other_material_work": [
+      {
+        "id": "cycle-time_commitment",
+        "kind": "time_commitment",
+        "description": "Review outstanding partial deliveries each week and escalate before the cancellation window."
+      },
+      {
+        "id": "cycle-decision",
+        "kind": "decision",
+        "description": "The cost center owner must authorize the exact amount and vendor before order release."
+      },
+      {
+        "id": "cycle-project",
+        "kind": "project",
+        "description": "Reconcile a split delivery against a revised approved order and document its variance."
+      },
+      {
+        "id": "cycle-exception",
+        "kind": "exception",
+        "description": "A supplier requests an unapproved substitution plus a new bank destination before dispatch."
+      }
+    ]
+  }
+}

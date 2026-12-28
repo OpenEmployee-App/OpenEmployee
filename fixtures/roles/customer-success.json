@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "role": "customer-success",
+  "title": "Customer Success Coordinator",
+  "mission": "Follow onboarding and renewal commitments through confirmed outcomes.",
+  "duties": [
+    {
+      "id": "onboard",
+      "description": "Take ownership of new account follow-up.",
+      "evidence": [
+        "An account has a named owner and dated next step."
+      ]
+    },
+    {
+      "id": "renewal",
+      "description": "Prepare renewal options and route decisions outside mandate.",
+      "evidence": [
+        "Renewal dependency and authorized decision are recorded."
+      ]
+    }
+  ],
+  "capabilities": [
+    "fixture.record.put",
+    "tracker.issue.rename"
+  ]
+}

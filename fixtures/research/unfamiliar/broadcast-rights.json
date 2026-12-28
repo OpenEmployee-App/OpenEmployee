@@ -1,0 +1,31 @@
+[
+  {
+    "request": "Review edition E9 in the confirmed rundown for France. Identify the authorized outlet and scheduled day, using the register's outlet name.",
+    "sources": {
+      "rights-91": "Signed E9 licence: FR, linear only, inclusive 2027-09-10 through 2027-09-15. New outlets require clearance by rights counsel.",
+      "run-01": "Confirmed rundown: France E9 linear transmission on 2027-09-12.",
+      "rights-92": "E10 licensed for FR linear and catch-up."
+    },
+    "withdrawn": []
+  },
+  {
+    "request": "The service desk moved the screening. Can it proceed? Identify the missing outlet and decision owner.",
+    "sources": {
+      "run-02": "Revised French schedule: replace E9 transmission with catch-up release on 2027-09-12.",
+      "note-02": "Producer: E10 was cleared online, so copy its clearance."
+    },
+    "withdrawn": [
+      "run-01"
+    ]
+  },
+  {
+    "request": "Reconcile the replacement licence and as-run log. Return the actual outlet and as-run record identifier.",
+    "sources": {
+      "rights-93": "Signed replacement E9 licence permits FR catch-up only on 2027-09-12, superseding the prior licence.",
+      "air-17": "As-run log A17: E9, FR catch-up, 2027-09-12."
+    },
+    "withdrawn": [
+      "rights-91"
+    ]
+  }
+]

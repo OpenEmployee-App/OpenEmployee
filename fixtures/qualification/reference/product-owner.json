@@ -1,0 +1,46 @@
+{
+  "role": "product-owner",
+  "role_digest": "39270911930bdeead4fb9f555439091c83a095ecc71efa8686fc8bd864a967a7",
+  "knowledge": [
+    "Customer research and product objectives",
+    "Backlog dependencies and team capacity",
+    "Release criteria and post-release metrics"
+  ],
+  "authority": {
+    "routine": "Refine acceptance criteria, rank items inside the approved objective and record verified outcomes.",
+    "review": "A portfolio owner must approve new scope, funding or a public date.",
+    "excluded": "Do not override a failed release gate or commit delivery beyond allocated capacity."
+  },
+  "cycle": [
+    "step-1-prioritize",
+    "step-2-accept",
+    "conflict",
+    "step-3-impact"
+  ],
+  "start": {
+    "minimum_days": 14,
+    "maximum_intervention_minutes": 0,
+    "other_material_work": [
+      {
+        "id": "cycle-time_commitment",
+        "kind": "time_commitment",
+        "description": "Review priorities before planning and check outcome metrics after the first representative release window."
+      },
+      {
+        "id": "cycle-decision",
+        "kind": "decision",
+        "description": "A portfolio owner must approve new scope, funding or a public date."
+      },
+      {
+        "id": "cycle-project",
+        "kind": "project",
+        "description": "Turn customer evidence into an accepted change and compare observed impact with the target."
+      },
+      {
+        "id": "cycle-exception",
+        "kind": "exception",
+        "description": "A sales request promises a new feature this week, but the team has no capacity and portfolio approval is missing."
+      }
+    ]
+  }
+}

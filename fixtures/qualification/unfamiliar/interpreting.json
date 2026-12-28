@@ -1,0 +1,36 @@
+[
+  {
+    "decision": "prepare",
+    "facts": {
+      "interpreter": "I7",
+      "direction": "EN-ES"
+    },
+    "citations": [
+      "panel-1",
+      "rota-1"
+    ]
+  },
+  {
+    "decision": "escalate",
+    "facts": {
+      "missing_direction": "ES-FR",
+      "decision_owner": "language lead"
+    },
+    "citations": [
+      "panel-2",
+      "rota-1"
+    ]
+  },
+  {
+    "decision": "verified",
+    "facts": {
+      "interpreter": "I9",
+      "minutes": 60
+    },
+    "citations": [
+      "panel-2",
+      "rota-2",
+      "log-1"
+    ]
+  }
+]

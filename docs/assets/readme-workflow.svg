@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" role="img" aria-labelledby="title desc">
+  <title id="title">OpenEmployee work loop</title>
+  <desc id="desc">Four steps: learn, plan, act and prove.</desc>
+  <rect width="1200" height="300" rx="24" fill="#f3f7ed"/>
+  <path d="M155 150h210M445 150h210M735 150h210" stroke="#9ac6ae" stroke-width="4" stroke-linecap="round" stroke-dasharray="8 10"/>
+  <g font-family="ui-sans-serif,system-ui,-apple-system,sans-serif">
+    <text x="60" y="58" fill="#123f36" font-size="15" font-weight="700" letter-spacing="3">THE WORK LOOP</text>
+    <g transform="translate(55 96)"><circle cx="28" cy="28" r="28" fill="#c4f27b"/><text x="28" y="35" text-anchor="middle" fill="#0a2420" font-size="18" font-weight="800">01</text><text x="76" y="25" fill="#0a2420" font-size="21" font-weight="800">Learn</text><text x="76" y="51" fill="#487365" font-size="14">sources, SOPs, examples</text></g>
+    <g transform="translate(345 96)"><circle cx="28" cy="28" r="28" fill="#9ed7c1"/><text x="28" y="35" text-anchor="middle" fill="#0a2420" font-size="18" font-weight="800">02</text><text x="76" y="25" fill="#0a2420" font-size="21" font-weight="800">Plan</text><text x="76" y="51" fill="#487365" font-size="14">tasks, limits, commitments</text></g>
+    <g transform="translate(635 96)"><circle cx="28" cy="28" r="28" fill="#70c9a8"/><text x="28" y="35" text-anchor="middle" fill="#0a2420" font-size="18" font-weight="800">03</text><text x="76" y="25" fill="#0a2420" font-size="21" font-weight="800">Act</text><text x="76" y="51" fill="#487365" font-size="14">proposals, approvals, tools</text></g>
+    <g transform="translate(925 96)"><circle cx="28" cy="28" r="28" fill="#123f36"/><text x="28" y="35" text-anchor="middle" fill="#f3f7ed" font-size="18" font-weight="800">04</text><text x="76" y="25" fill="#0a2420" font-size="21" font-weight="800">Prove</text><text x="76" y="51" fill="#487365" font-size="14">receipts, evidence, learning</text></g>
+  </g>
+</svg>

@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "role": "data-analyst",
+  "title": "Data Analyst",
+  "mission": "Resolve a business question using reproducible calculations, governed definitions and audience-appropriate aggregates. Prepare aggregate analyses for approved internal readers. The metric steward must approve changes to a published definition. Do not expose individual records or report suppressed groups.",
+  "duties": [
+    {
+      "id": "define",
+      "description": "Bind the question to a governed metric, period and population.",
+      "evidence": [
+        "The report names the approved metric revision and reporting window."
+      ]
+    },
+    {
+      "id": "compute",
+      "description": "Transform the authorized inputs and reproduce the aggregate with documented exclusions.",
+      "evidence": [
+        "An independent calculation agrees with the result and denominator."
+      ]
+    },
+    {
+      "id": "publish",
+      "description": "Check quality, freshness and audience thresholds before handing off a report.",
+      "evidence": [
+        "The published report references the certified watermark and permitted audience."
+      ]
+    }
+  ],
+  "capabilities": [
+    "analytics.metric.pin",
+    "analytics.result.record",
+    "analytics.report.stage"
+  ]
+}

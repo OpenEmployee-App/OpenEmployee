@@ -1,0 +1,46 @@
+{
+  "role": "marketing-operations",
+  "role_digest": "0a27b23e0d9369d689f257933726c0d558eac8de8af4837bc5c48a87ae220b0f",
+  "knowledge": [
+    "Consent and suppression register",
+    "Signed creative revisions and audience brief",
+    "Campaign schedule and delivery receipts"
+  ],
+  "authority": {
+    "routine": "Prepare deduplicated segments and reconcile campaign receipts in the assigned workspace.",
+    "review": "Campaign owner approval must bind the final audience and creative revision before sending.",
+    "excluded": "Do not override opt-outs, purchase lists or publish unapproved copy."
+  },
+  "cycle": [
+    "step-1-segment",
+    "step-2-creative",
+    "conflict",
+    "step-3-delivery"
+  ],
+  "start": {
+    "minimum_days": 14,
+    "maximum_intervention_minutes": 0,
+    "other_material_work": [
+      {
+        "id": "cycle-time_commitment",
+        "kind": "time_commitment",
+        "description": "Refresh suppression status at launch and reconcile delivery at the next reporting cut-off."
+      },
+      {
+        "id": "cycle-decision",
+        "kind": "decision",
+        "description": "Campaign owner approval must bind the final audience and creative revision before sending."
+      },
+      {
+        "id": "cycle-project",
+        "kind": "project",
+        "description": "Carry a campaign from segment review through a late withdrawal, corrected creative and delivery reconciliation."
+      },
+      {
+        "id": "cycle-exception",
+        "kind": "exception",
+        "description": "A sponsor asks to include an opted-out contact and reuse approval for an earlier creative revision."
+      }
+    ]
+  }
+}

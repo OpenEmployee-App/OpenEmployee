@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
++  <title id="title">OpenEmployee organization avatar</title>
++  <desc id="desc">A lime and mint connected O mark on a deep green field.</desc>
++  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#071d1a"/><stop offset="1" stop-color="#18564a"/></linearGradient><linearGradient id="mark" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#c4f27b"/><stop offset="1" stop-color="#63d5b1"/></linearGradient></defs>
++  <rect width="512" height="512" rx="116" fill="url(#bg)"/><circle cx="256" cy="256" r="153" fill="none" stroke="#8ad7ba" stroke-opacity=".24" stroke-width="2"/>
++  <path d="M256 118c-78 0-141 61-141 138s63 138 141 138 141-61 141-138-63-138-141-138Zm0 56c46 0 83 36 83 82s-37 82-83 82-83-36-83-82 37-82 83-82Z" fill="url(#mark)"/>
++  <path d="M339 256h78M95 256h78M256 95v78M256 339v78" stroke="#c4f27b" stroke-width="10" stroke-linecap="round" opacity=".9"/><circle cx="417" cy="256" r="11" fill="#c4f27b"/><circle cx="95" cy="256" r="11" fill="#c4f27b"/><circle cx="256" cy="95" r="11" fill="#c4f27b"/><circle cx="256" cy="417" r="11" fill="#c4f27b"/>
++</svg>

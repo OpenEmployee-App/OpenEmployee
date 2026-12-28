@@ -1,0 +1,27 @@
+[
+  {
+    "request": "Reconcile two intervals for service point SP4 on 02 April. Give the provisional total in kWh.",
+    "sources": {
+      "source-4": "SP4 provisional interval units: 08:00=2, 08:15=5. Multipliers convert raw units to kWh.",
+      "factor-1": "Service agreement for SP4: 3 kWh per unit until meter replacement. Settlement register corrections override provisional readings.",
+      "mixed-5": "SP5 provisional interval units: 08:00=4, 08:15=5."
+    },
+    "withdrawn": []
+  },
+  {
+    "request": "The operator supplied a change log without the new multiplier. Determine which interval cannot be finalized. Name the team from the SOP.",
+    "sources": {
+      "change-7": "SP4 meter was replaced at 08:15, before the second interval. Old conversion applies only to earlier intervals.",
+      "ops-sop": "When a conversion factor is missing, refer the affected interval to metering operations. Never infer a factor from adjacent points."
+    },
+    "withdrawn": []
+  },
+  {
+    "request": "A certified factor and corrected reading arrived. Reconcile the final two-interval kWh total and its change from provisional.",
+    "sources": {
+      "factor-2": "Certified new SP4 factor effective at 08:15 on 02 April: 4 kWh per unit.",
+      "correction-6": "Settlement register for SP4, 02 April: use 6 units at 08:15 in place of 5."
+    },
+    "withdrawn": []
+  }
+]
