@@ -1,8 +1,57 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" role="img" aria-labelledby="title desc">
-  <title id="title">OpenEmployee social card</title>
-  <desc id="desc">OpenEmployee builds self-hosted agent-workers with knowledge, authority and proof.</desc>
-  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#071d1a"/><stop offset="1" stop-color="#18564a"/></linearGradient><pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#b8d6c7" stroke-opacity=".07"/></pattern><filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#031310" flood-opacity=".32"/></filter></defs>
-  <rect width="1280" height="640" fill="url(#bg)"/><rect x="22" y="22" width="1236" height="596" rx="24" fill="url(#grid)"/><circle cx="1170" cy="-30" r="240" fill="#c4f27b" opacity=".10"/>
-  <g font-family="ui-sans-serif,system-ui,-apple-system,sans-serif"><text x="86" y="116" fill="#c4f27b" font-size="22" font-weight="800" letter-spacing="6">OPENEMPLOYEE</text><text x="86" y="220" fill="#f3f7ed" font-size="64" font-weight="800">Accountable</text><text x="86" y="292" fill="#f3f7ed" font-size="64" font-weight="800">digital work.</text><text x="90" y="354" fill="#b8d6c7" font-size="23">Self-hosted agent-workers for jobs that need context,</text><text x="90" y="389" fill="#b8d6c7" font-size="23">bounded authority and evidence you can inspect.</text><rect x="90" y="470" width="164" height="38" rx="19" fill="#c4f27b"/><text x="172" y="495" text-anchor="middle" fill="#0a2420" font-size="14" font-weight="800">RUST + POSTGRES</text><rect x="270" y="470" width="176" height="38" rx="19" fill="#2b6959"/><text x="358" y="495" text-anchor="middle" fill="#f3f7ed" font-size="14" font-weight="800">SELF-HOSTED</text></g>
-  <g transform="translate(748 106)" filter="url(#shadow)" font-family="ui-sans-serif,system-ui,-apple-system,sans-serif"><rect width="392" height="420" rx="24" fill="#f3f7ed"/><text x="34" y="48" fill="#487365" font-size="12" font-weight="800" letter-spacing="2">THE CONTROL LOOP</text><g transform="translate(34 80)"><circle cx="22" cy="22" r="22" fill="#c4f27b"/><path d="M14 22h16M22 14v16" stroke="#0a2420" stroke-width="3" stroke-linecap="round"/><text x="60" y="19" fill="#0a2420" font-size="18" font-weight="800">Knowledge</text><text x="60" y="42" fill="#487365" font-size="13">permission-aware context</text></g><line x1="34" y1="168" x2="358" y2="168" stroke="#d8e5dc"/><g transform="translate(34 192)"><circle cx="22" cy="22" r="22" fill="#9ed7c1"/><circle cx="22" cy="16" r="7" fill="#0a2420"/><path d="M11 36c4-13 18-13 22 0" fill="none" stroke="#0a2420" stroke-width="3" stroke-linecap="round"/><text x="60" y="19" fill="#0a2420" font-size="18" font-weight="800">Authority</text><text x="60" y="42" fill="#487365" font-size="13">role limits and approvals</text></g><line x1="34" y1="280" x2="358" y2="280" stroke="#d8e5dc"/><g transform="translate(34 304)"><circle cx="22" cy="22" r="22" fill="#70c9a8"/><path d="m14 22 6 6 11-14" fill="none" stroke="#0a2420" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="60" y="19" fill="#0a2420" font-size="18" font-weight="800">Proof</text><text x="60" y="42" fill="#487365" font-size="13">receipts and verified outcomes</text></g></g>
-+</svg>
+  <title id="title">OpenEmployee™</title>
+  <desc id="desc">A human manager overseeing an AI developer, researcher and reviewer.</desc>
+  <defs>
+    <radialGradient id="light" cx="78%" cy="45%" r="55%"><stop stop-color="#d8f3e2"/><stop offset="1" stop-color="#f5f9f2"/></radialGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" stroke="#006849" stroke-opacity=".085" fill="none"/></pattern>
+    <linearGradient id="fade"><stop stop-color="white" stop-opacity="0"/><stop offset=".55" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+    <mask id="mesh"><rect x="720" width="560" height="640" fill="url(#fade)"/></mask>
+  </defs>
+  <rect width="1280" height="640" rx="24" fill="url(#light)"/>
+  <rect x="720" width="560" height="640" fill="url(#grid)" mask="url(#mesh)"/>
+  <g fill="#10211c" font-family="DM Sans,Lato,Helvetica Neue,sans-serif">
+  <g transform="translate(84 161) scale(1.08)">
+    <g transform="translate(0 0) scale(1.05)">
+    <g fill="#006849" transform="translate(0 0) scale(1)">
+<path d="M20 0 37.32 10v8L20 8 9.6 14v12l10.4 6 17.32-10v8L20 40 2.68 30V10Z"/>
+<path d="m13 16 7-4 14 8-14 8-7-4 7-4Z"/>
+</g>
+    <text x="51" y="31" fill="#10211c" font-size="29" font-weight="700" letter-spacing="-1.3">OpenEmployee™</text>
+  </g>
+    <text y="138" font-size="64" font-weight="700" letter-spacing="-2.8">Put AI employees</text>
+    <text y="210" font-size="64" font-weight="700" letter-spacing="-2.8">on your <tspan fill="#006849" font-family="Georgia,Liberation Serif,serif" font-weight="400" font-size="74" font-style="italic">org chart.</tspan></text>
+    <text x="2" y="286" font-size="22" fill="#31574a">Self-hosted · One accountable owner for every job</text>
+  </g>
+  <g transform="translate(806 190.0) scale(1)">
+    <path d="M193 82v26q0 10-10 10H59q-10 0-10 10v35m144-81v81m0-55q0 10 10 10h124q10 0 10 10v35" fill="none" stroke="#77a995" stroke-width="2"/>
+    <g transform="translate(85 0)">
+      <rect y="4" width="216" height="82" rx="16" fill="#006849" opacity=".07"/>
+      <rect width="216" height="82" rx="16" fill="#fff" stroke="#c1d8c9"/>
+      <circle cx="43" cy="41" r="26" fill="#f7e6d4"/>
+      <path d="M23 57q20-23 40 0a26 26 0 0 1-40 0" fill="#144f45"/>
+      <path d="M30 33q0-14 13-14t13 14v12H30Z" fill="#4f3423"/>
+      <path d="M34 34q8 0 14-8l5 7q0 14-10 14t-9-13" fill="#d39363"/>
+      <g fill="#442613"><circle cx="40" cy="35" r="1.2"/><circle cx="48" cy="35" r="1.2"/></g>
+      <path d="M41 40q3 2 6 0" stroke="#723a25" stroke-linecap="round" fill="none"/>
+      <text x="81" y="36" font-size="17" font-weight="700">Manager</text>
+      <text x="81" y="57" font-size="13" fill="#48645a">Human reviewer</text>
+    </g>
+    <g transform="translate(-16 152)" text-anchor="middle">
+      <g fill="#fff" stroke="#bed4c8"><rect width="130" height="108" rx="15"/><rect x="144" width="130" height="108" rx="15"/><rect x="288" width="130" height="108" rx="15"/></g>
+      <g transform="translate(65 36)">
+        <path d="m-24 8 24 12L24 8 0-4Z" fill="#006849"/><path d="m-24 0 24 12L24 0 0-12Z" fill="#21a579"/><path d="m-24-8 24 12L24-8 0-20Z" fill="#71dbac"/>
+      </g>
+      <g transform="translate(209 37)">
+        <path d="M-22-10 0-21 22-10 0 1Z" fill="#9dc1fb"/><path d="M-22-10 0 1V23L-22 12Z" fill="#4678d1"/><path d="M22-10 0 1V23L22 12Z" fill="#254f9d"/>
+      </g>
+      <g transform="translate(353 37)">
+        <path d="M-21-11h42v23c0 14-42 14-42 0z" fill="#d97527"/>
+        <path d="M-21-4c0 14 42 14 42 0M-21 4c0 14 42 14 42 0" stroke="#ffbe73" stroke-width="3" fill="none"/>
+        <ellipse cy="-11" rx="21" ry="10" fill="#ffc977"/><ellipse cy="-11" rx="9" ry="4" fill="#c56a21"/>
+      </g>
+      <g font-size="15" font-weight="700"><text x="65" y="80">Developer</text><text x="209" y="80">Researcher</text><text x="353" y="80">Reviewer</text></g>
+      <g font-size="12" fill="#49635c"><text x="65" y="97">AI employee</text><text x="209" y="97">AI employee</text><text x="353" y="97">AI employee</text></g>
+    </g>
+  </g>
+  </g>
+</svg>

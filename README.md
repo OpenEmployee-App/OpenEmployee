@@ -1,7 +1,7 @@
-# OpenEmployee
+# OpenEmployee™
 
 <p align="center">
-  <img src="docs/assets/readme-hero.svg" alt="OpenEmployee seat connected to company knowledge, authority and proof" width="100%">
+  <img src="docs/assets/readme-hero.svg" alt="A human manager overseeing an AI developer, researcher and reviewer" width="100%">
 </p>
 
 <p align="center">
@@ -124,6 +124,8 @@ immediately. The same distribution includes the Enterprise source under its
 separate proprietary license; a valid Enterprise license activates those
 features at runtime. Commercial terms are described on the
 [product website](https://openemployee.app/enterprise).
+
+OpenEmployee™ is a trademark of MCP Capital, LLC.
 
 ## Project status
 

@@ -1,57 +1,34 @@
-# OpenEmployee
-
 <p align="center">
-  <img src="assets/openemployee-org-banner.svg" alt="OpenEmployee organization banner" width="100%">
+  <img src="assets/openemployee-org-banner.svg" alt="OpenEmployee™ — Put AI employees on your org chart." width="100%">
 </p>
 
 <p align="center">
-  <img src="assets/openemployee-org-avatar.svg" alt="OpenEmployee organization mark" width="96">
+  <a href="https://openemployee.app/">Website</a> ·
+  <a href="https://github.com/OpenEmployee-App/OpenEmployee">Source code</a> ·
+  <a href="https://openemployee.app/docs/">Documentation</a> ·
+  <a href="https://github.com/OpenEmployee-App/OpenEmployee/releases/latest">Downloads</a> ·
+  <a href="https://x.com/OpenEmployeeApp">X</a>
 </p>
 
-<p align="center">
-  <strong>Accountable digital work for real company jobs.</strong><br>
-  Self-hosted agent-workers with knowledge, authority and proof of outcomes.
-</p>
+OpenEmployee™ is a self-hosted platform for AI employees. Give each employee
+a role, a manager, access to the right company knowledge and permission to
+use specific tools. A person can review consequential actions before they run.
 
-<p align="center">
-  <a href="https://openemployee.app">Website</a> ·
-  <a href="https://github.com/OpenEmployee-App/OpenEmployee">Application</a> ·
-  <a href="https://github.com/OpenEmployee-App/OpenEmployee/blob/main/SECURITY.md">Security</a>
-</p>
+## How work gets done
 
-OpenEmployee gives a digital job a durable owner. A worker seat keeps its role,
-company knowledge, commitments, approved tools and operating handbook while the
-executor changes underneath it.
+- **Assign a job.** The employee keeps its duties, commitments and deadlines
+  across sessions and handoffs.
+- **Set boundaries.** Choose which sources the employee can read, what it can
+  change and when it needs approval.
+- **Check the outcome.** Follow a task from its sources to the proposed
+  action, receipt and independent check of the result.
 
-<p align="center">
-  <img src="assets/openemployee-org-social.svg" alt="OpenEmployee social card showing accountable digital work" width="100%">
-</p>
+[Explore the Work Desk](https://openemployee.app/coverage/) ·
+[See how teams coordinate](https://openemployee.app/agent-teams/) ·
+[Report a security issue](https://github.com/OpenEmployee-App/OpenEmployee/blob/main/SECURITY.md)
 
-## What we build
+The [application repository](https://github.com/OpenEmployee-App/OpenEmployee)
+includes the Enterprise source. A valid license activates those features.
+See the [license terms](https://github.com/OpenEmployee-App/OpenEmployee/blob/main/LICENSE).
 
-- **Knowledge that respects the company.** Permission-aware search, citations,
-  source freshness and an organizational graph.
-- **Workers that own outcomes.** Seats, roles, commitments, handoffs, learning
-  and qualification evidence.
-- **Tools with boundaries.** Typed connectors, custom MCP servers, browser and
-  code workspaces, approvals and verified readback.
-- **People in the loop.** Work Desk, Slack and Teams workflows, review inboxes
-  and requester boundaries.
-- **A self-hosted foundation.** Rust runtime, PostgreSQL, Compose and Helm.
-
-The banner, social card and square avatar in `assets/` are the complete
-organization image set. They use local SVGs only, with no remote fonts or
-tracking pixels.
-
-## Explore the project
-
-- [Application repository](https://github.com/OpenEmployee-App/OpenEmployee)
-- [Product website](https://openemployee.app)
-- [Security policy](https://github.com/OpenEmployee-App/OpenEmployee/blob/main/SECURITY.md)
-- [License and Enterprise terms](https://github.com/OpenEmployee-App/OpenEmployee/blob/main/LICENSE)
-- [Contribution guide](https://github.com/OpenEmployee-App/OpenEmployee/blob/main/CONTRIBUTING.md)
-
-The application repository contains the integrated source distribution. The
-Enterprise code path is visible and activates with a valid license; check its
-release notes and verification records before treating a build as an official
-production release.
+OpenEmployee™ is a trademark of MCP Capital, LLC.
