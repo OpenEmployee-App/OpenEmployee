@@ -108,6 +108,22 @@ pub struct Licenses {
     verifier: Verifier,
 }
 
+pub(crate) async fn managed_alert_allowed(store: openemployee_store::Store, device: Uuid) -> bool {
+    let Ok(verifier) = Verifier::distribution() else {
+        return false;
+    };
+    let grants = Licenses {
+        pool: store.postgres().clone(),
+        verifier,
+    };
+    matches!(
+        grants
+            .verify_identity_session(&format!("om_{device}"))
+            .await,
+        Ok(Some(true))
+    )
+}
+
 impl Licenses {
     pub async fn open(pool: PgPool, verifier: Verifier) -> Result<Self, Error> {
         let mut tx = pool.begin().await?;
@@ -305,13 +321,27 @@ impl Licenses {
     /// when it was issued. Local and chat sessions remain Community-owned.
     pub async fn verify_identity_session(&self, token: &str) -> Result<Option<bool>, Error> {
         use sha2::{Digest, Sha256};
-        if token.len() != 67
-            || !token.starts_with("oe_")
-            || !token[3..].bytes().all(|b| b.is_ascii_hexdigit())
-        {
-            return Ok(None);
-        }
-        let digest = Sha256::digest(token.as_bytes()).to_vec();
+        // Device requests are proof-bound in Core. Here the original browser
+        // session must also pass the normal Enterprise identity/term check.
+        let digest = if let Some(device) = token.strip_prefix("om_") {
+            let Ok(id) = Uuid::parse_str(device) else {
+                return Ok(Some(false));
+            };
+            let Some(parent) = sqlx::query_scalar::<_, Vec<u8>>(
+                "SELECT s.digest FROM operator_devices d JOIN sessions s ON s.session_id=d.parent_session
+                 WHERE d.id=$1 AND d.public_key IS NOT NULL AND d.expires_at>clock_timestamp() AND d.revoked_at IS NULL")
+                .bind(id).fetch_optional(&self.pool).await?
+            else { return Ok(Some(false)); };
+            parent
+        } else {
+            if token.len() != 67
+                || !token.starts_with("oe_")
+                || !token[3..].bytes().all(|b| b.is_ascii_hexdigit())
+            {
+                return Ok(None);
+            }
+            Sha256::digest(token.as_bytes()).to_vec()
+        };
         // A deployment may default to repeatable read. The read after
         // waiting for the importer must see its committed changes.
         let mut tx = self
@@ -715,6 +745,21 @@ mod tests {
                 licenses.verify_identity_session(&token).await.unwrap(),
                 Some(true)
             );
+            let device: Uuid = sqlx::query_scalar(
+                "INSERT INTO operator_devices(parent_session,challenge,public_key,expires_at)
+                 SELECT session_id,$2,$3,expires_at FROM sessions WHERE digest=$1 RETURNING id",
+            )
+            .bind(&digest)
+            .bind(Sha256::digest(&digest).to_vec())
+            .bind(vec![4u8; 65])
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            let handle = format!("om_{device}");
+            assert_eq!(
+                licenses.verify_identity_session(&handle).await.unwrap(),
+                Some(true)
+            );
             let race = async {
                 let mut gate = pool.begin().await.unwrap();
                 sqlx::query(
@@ -760,6 +805,10 @@ mod tests {
                         gate.commit().await.unwrap();
                     });
                 assert_eq!(decision.unwrap(), Some(false));
+                assert_eq!(
+                    licenses.verify_identity_session(&handle).await.unwrap(),
+                    Some(false)
+                );
                 if change.is_none() {
                     let mut db = pool.acquire().await.unwrap();
                     let binding = Licenses::identity_session(&mut db, &digest)

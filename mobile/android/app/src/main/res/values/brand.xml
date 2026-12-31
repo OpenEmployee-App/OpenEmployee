@@ -1,0 +1,7 @@
+<resources>
+    <!-- Geometry shared by the color and alpha-only variants, from brand/mark.svg. -->
+    <string name="mark_outline" translatable="false">M20 0 37.32 10v8L20 8 9.6 14v12l10.4 6 17.32-10v8L20 40 2.68 30V10Z</string>
+    <string name="mark_center" translatable="false">m13 16 7-4 14 8-14 8-7-4 7-4Z</string>
+    <!-- 48.96 of the 108dp adaptive canvas = 68% of the visible 72dp tile. -->
+    <fraction name="launcher_inset">27.333333%</fraction>
+</resources>

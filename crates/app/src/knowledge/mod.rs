@@ -25,6 +25,7 @@ mod answer;
 ))]
 mod brief_tests;
 mod calculation;
+pub(crate) use calculation::qualification::Observer as CalculationObserver;
 #[cfg(all(
     test,
     not(feature = "ci-test-jobs"),
@@ -132,6 +133,22 @@ mod s3_tests;
 mod shared_file_tests;
 mod sources;
 mod sync;
+
+pub(crate) async fn mobile_citation(
+    store: &Store,
+    person: &openemployee_store::Human,
+    id: Uuid,
+    key: &crate::api::CredentialKey,
+) -> Result<KnowledgeHit, ApiError> {
+    let mut hit = store.citation_with_position(person, id, false).await?.hit;
+    if hit.origin == "synchronized"
+        && let Some(access) = store.citation_mailbox(person, &hit).await?
+    {
+        sync::confirm_mail_citation(store, person, &access, &hit, key).await?;
+        hit = store.citation_with_position(person, id, false).await?.hit;
+    }
+    Ok(hit)
+}
 #[cfg(all(
     test,
     not(feature = "ci-test-jobs"),

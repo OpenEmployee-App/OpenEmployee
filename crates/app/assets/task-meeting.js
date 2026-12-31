@@ -86,7 +86,7 @@ export function taskMeeting({api, node, icon, current, task, pending, open, refr
       body.append(controls);
     } else if (options) {
       bar.append(button("Set up visit", () => edit(data), "quiet"));
-    } else if (!visit && !data.promise) section.hidden = true;
+    } else if (!visit && !data.promise && !data.retained?.items.length) section.hidden = true;
     if (data.promise) {
       const promise = data.promise;
       const status = {
@@ -102,6 +102,143 @@ export function taskMeeting({api, node, icon, current, task, pending, open, refr
         node("small", promise.recipient + " · " + promise.room + (promise.fulfilled ? " · Deadline " : " · Due ") + due),
         button("Open follow-up", () => open(promise.follow_up), "quiet"));
       body.append(proof);
+    }
+    if (data.retained) evidence(data);
+  }
+
+  async function recordEvidence(visit, action, payload) {
+    if (!visible() || pending.has(task.id)) return;
+    clearTimeout(timer);
+    ++sequence;
+    display("Meeting evidence");
+    notice.textContent = "Saving…";
+    notice.focus();
+    const request = {id:visit, evidence:true};
+    pending.set(task.id, request);
+    request.saving = api(path + "/" + visit + "/evidence" + action, payload === null
+      ? {method:"DELETE"} : {method:"POST", body:JSON.stringify(payload)})
+      .catch(() => { request.unknown = true; });
+    await request.saving;
+    request.saving = null;
+    if (visible()) load(true);
+  }
+
+  function evidence(data) {
+    const {offer, frames, items} = data.retained;
+    const {visit} = data;
+    if (offer && offer === visit?.id && visit.status === "pending") {
+      const detail = node("details", "", "meeting-evidence");
+      const lifetime = node("select");
+      lifetime.append(new Option("1 hour",3600),new Option("1 day",86400),new Option("7 days",604800));
+      const label = node("label", "Retain meeting evidence for");
+      label.append(lifetime);
+      const slides = node("input");
+      slides.type = "checkbox";
+      const permit = node("label", "", "frame-permit");
+      permit.append(slides, "Allow the approving person to add individual presentation frames");
+      detail.append(node("summary", "Keep searchable meeting evidence"),
+        node("p", "Off by default. Keep up to 512 encrypted moments for owners and administrators with task access. No audio is saved."), label);
+      if (frames) detail.append(permit);
+      detail.append(actions(button("Approve retention", () => recordEvidence(visit.id, "", {
+        task_revision:task.revision, seat_id:task.seat_id, role_digest:data.role_digest, origin:visit.origin,
+        room:visit.room, seconds:Number(lifetime.value), allow_frames:frames && slides.checked
+      }))));
+      body.append(detail);
+    }
+    for (const grant of items) {
+      const id = grant.visit_id, end = new Date(grant.expires_at);
+      const detail = node("details", "", "meeting-evidence"), results = node("div");
+      const form = node("form"), label = node("label", "Search the transcript and captions"), query = node("input");
+      query.type = "search";
+      query.autocomplete = "off";
+      query.spellcheck = false;
+      query.maxLength = 256;
+      label.append(query);
+      const find = node("button", "Search moments", "secondary");
+      find.type = "submit";
+      form.append(label,find);
+      const status = node("small");
+      status.setAttribute("role","status");
+      const until = end.toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"});
+      detail.append(node("summary", "Meeting evidence · expires " + until),
+        node("small", "Recorded statements are unverified. A microphone identifies a connection, not a speaker."),
+        form, status, results);
+      let search = 0;
+      const fresh = ticket => visible() && detail.isConnected && detail.open && ticket === search && Date.now() < end;
+      function clear() {
+        ++search;
+        results.replaceChildren();
+        detail.querySelectorAll("details[open]").forEach(item => { item.open = false; });
+        query.value = status.textContent = "";
+      }
+      detail.ontoggle = () => { if (!detail.open) clear(); };
+      async function read(term, after = null) {
+        const ticket = ++search;
+        if (!fresh(ticket)) return;
+        results.replaceChildren();
+        status.textContent = "Checking access…";
+        try {
+          const reply = await api(path + "/" + id + "/evidence/search", {
+            method:"POST", body:JSON.stringify({query:term,after})
+          });
+          if (!fresh(ticket) || reply.retention.visit_id !== id) return;
+          status.textContent = reply.items.length ? "" : "No matching moments.";
+          if (reply.decision) {
+            const d = reply.decision;
+            const flow = node("div", "", "meeting-promise");
+            flow.append(node("strong", "Written follow-up · " + d.commitment_state),
+              node("span",data.worker + " · due " + new Date(d.due_at).toLocaleString()),
+              node("small", "Accepted " + new Date(d.accepted_at).toLocaleString()),
+              node("small",d.verified_outcome ? "Outcome verified against an independent observation."
+                : "Waiting for verified external evidence and a reviewed outcome."));
+            for (const receipt of d.receipts) {
+              flow.append(node("small",receipt.capability + " · receipt " + receipt.receipt_id));
+            }
+            flow.append(button("Review follow-up", () => open(d.follow_up), "quiet"));
+            results.append(flow);
+          }
+          for (const item of reply.items) {
+            const row = node("article");
+            const minutes = Math.floor(item.offset_ms / 60000), seconds = Math.floor(item.offset_ms / 1000) % 60;
+            const source = item.attribution === "microphone" ? "Microphone " + item.participant
+              : item.attribution === "overlap" ? "Overlapping speech · speaker uncertain"
+              : item.attribution === "presentation" ? "Presentation frame" : "Speaker unknown";
+            const stamp = node("time", minutes + ":" + String(seconds).padStart(2,"0") + " · " + source);
+            stamp.dateTime = item.captured_at;
+            stamp.title = new Date(item.captured_at).toLocaleString();
+            row.append(stamp,node("p",item.text));
+            if (item.grayscale && reply.retention.allow_frames) row.append(renderFrame(item, node));
+            if (reply.decision?.moment_id === item.id) row.append(node("strong", "Accepted decision"));
+            else if (reply.retention.can_decide && !reply.decision) {
+              const confirm = node("details");
+              confirm.append(node("summary","Review follow-up"),
+                node("p",data.promise?.visit_id === id ? "Link this moment to the existing written update. Its deadline stays the same."
+                  : "Assign " + data.worker + " one written update for review within 24 hours. No meeting text is shared. Nothing is sent."),
+                button("Accept written follow-up", () => recordEvidence(id, "/decision", {
+                  task_revision:task.revision, seat_id:task.seat_id, moment_id:item.id, prepare_written_update:true
+                })));
+              row.append(confirm);
+            }
+            results.append(row);
+          }
+          if (reply.next_after) results.append(button("Next moments", () => read(term,reply.next_after)));
+        } catch {
+          if (!fresh(ticket)) return;
+          results.replaceChildren();
+          status.textContent = "Meeting evidence is no longer available. Check status.";
+        }
+      }
+      form.onsubmit = event => { event.preventDefault(); read(query.value); };
+      query.oninput = () => { ++search; results.replaceChildren(); status.textContent = ""; };
+      if (grant.can_attach) detail.append(frameAttachment(node,button,
+        frame => recordEvidence(id,"/frame",{...frame,task_revision:task.revision})));
+      const remove = node("details");
+      remove.append(node("summary","Withdraw evidence"),
+        node("p","Delete the retained text, frames and source links. Any accepted commitment remains assigned."),
+        button("Delete retained evidence", () => recordEvidence(id,"",null),"secondary revoke"));
+      detail.append(remove);
+      body.append(detail);
+      expireEvidence(new WeakRef(detail),end);
     }
   }
 
@@ -257,6 +394,11 @@ export function taskMeeting({api, node, icon, current, task, pending, open, refr
     let data;
     try {
       data = await api(path);
+      if (valid()) {
+        const retained = await api("/tasks/" + encodeURIComponent(task.id) + "/meeting-evidence").catch(() => null);
+        if (retained && retained.task_id === task.id && retained.seat_id === task.seat_id &&
+            retained.task_revision === task.revision) data.retained = retained;
+      }
     } catch (error) {
       if (!valid()) return;
       if ([401,403,404].includes(error.status)) {
@@ -282,7 +424,10 @@ export function taskMeeting({api, node, icon, current, task, pending, open, refr
       if (write) {
         const same = data.visit?.id === write.id;
         const unknown = !write.status || write.status >= 500;
-        if (write.promise) {
+        if (write.evidence) {
+          notice.textContent = write.unknown ? "The change wasn’t confirmed. Check meeting evidence before trying again."
+            : "Meeting evidence updated.";
+        } else if (write.promise) {
           if (data.promise?.visit_id !== write.id || data.promise.recipient !== write.promise.recipient ||
               data.promise.words !== write.promise.words) {
             notice.textContent = "Promise not confirmed. Check the latest meeting before making another change.";
@@ -314,4 +459,101 @@ export function taskMeeting({api, node, icon, current, task, pending, open, refr
 
   queueMicrotask(() => load());
   return section;
+}
+
+// An expiry timer must not keep an old panel's private text alive after navigation.
+function expireEvidence(reference, end) {
+  const detail = reference.deref();
+  if (!detail?.isConnected) return;
+  if (Date.now() < end) {
+    setTimeout(() => expireEvidence(reference,end),Math.min(2147483647,end - Date.now()));
+    return;
+  }
+  detail.replaceChildren();
+  detail.remove();
+}
+
+// Render bounded grayscale pixels only. No active documents, URLs, image
+// metadata or original presentation files reach the server.
+function renderFrame(item, node) {
+  const bytes = atob(item.grayscale);
+  if (bytes.length !== 128 * 72) throw new Error("Invalid frame");
+  const canvas = node("canvas");
+  canvas.width = 128;
+  canvas.height = 72;
+  canvas.setAttribute("role","img");
+  canvas.setAttribute("aria-label", item.text);
+  const context = canvas.getContext("2d");
+  const image = context.createImageData(128,72);
+  for (let i = 0; i < bytes.length; ++i) {
+    image.data.fill(bytes.charCodeAt(i), i * 4, i * 4 + 3);
+    image.data[i * 4 + 3] = 255;
+  }
+  context.putImageData(image,0,0);
+  return canvas;
+}
+
+function frameAttachment(node,button,send) {
+  const details = node("details"), choice = node("input"), preview = node("div");
+  const name = node("label","Describe this frame"), caption = node("input");
+  caption.maxLength = 200;
+  caption.autocomplete = "off";
+  caption.spellcheck = false;
+  name.append(caption);
+  const select = node("label","Choose a PNG or JPEG, up to 4 MB");
+  choice.type = "file";
+  choice.accept = "image/png,image/jpeg";
+  select.append(choice);
+  let turn = 0, frame;
+  const attach = button("Attach this frame", () => {
+    if (frame && caption.value.trim()) send({id:crypto.randomUUID(),caption:caption.value.trim(),grayscale:frame});
+  });
+  const ready = () => { attach.disabled = !frame || !caption.value.trim(); };
+  caption.oninput = ready;
+  choice.onchange = async () => {
+    const selected = ++turn;
+    preview.replaceChildren();
+    frame = null;
+    ready();
+    const file = choice.files[0];
+    if (!file) return;
+    let bitmap;
+    try {
+      if (!["image/png","image/jpeg"].includes(file.type) || file.size > 4000000) throw new Error();
+      bitmap = await createImageBitmap(file);
+      if (selected !== turn || !details.isConnected || !details.open) return;
+      const canvas = node("canvas");
+      canvas.width = 128;
+      canvas.height = 72;
+      const context = canvas.getContext("2d");
+      const scale = Math.min(128 / bitmap.width, 72 / bitmap.height);
+      const w = bitmap.width * scale, h = bitmap.height * scale;
+      context.drawImage(bitmap,(128 - w) / 2,(72 - h) / 2,w,h);
+      const rgba = context.getImageData(0,0,128,72).data;
+      const bytes = new Uint8Array(128 * 72);
+      for (let i = 0; i < bytes.length; ++i) {
+        bytes[i] = Math.round(.299 * rgba[4*i] + .587 * rgba[4*i+1] + .114 * rgba[4*i+2]);
+      }
+      frame = btoa(String.fromCharCode(...bytes));
+      preview.append(renderFrame({grayscale:frame,text:"Preview of the selected frame"},node));
+      ready();
+    } catch {
+      if (selected === turn) preview.textContent = "Choose a smaller PNG or JPEG image.";
+    } finally {
+      bitmap?.close();
+    }
+  };
+  details.ontoggle = () => {
+    if (details.open) return;
+    ++turn;
+    frame = null;
+    preview.replaceChildren();
+    caption.value = choice.value = "";
+    ready();
+  };
+  ready();
+  details.append(node("summary","Add a presentation frame"),
+    node("p","Only the grayscale preview and caption are retained. Check both before attaching."),
+    select,preview,name,attach);
+  return details;
 }

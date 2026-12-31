@@ -11,6 +11,8 @@ effect on room access. It does not join native Teams, Meet or Zoom calls.
 | --- | --- |
 | Listen | Subscribe to microphone tracks and detect voice. No audio recording. |
 | Transcribe | With listening also approved, send bounded clips to a separate local recognizer. Temporarily retain encrypted text for authorized review. |
+| Retain | On separate approval before admission, keep searchable encrypted text moments for a limited period. No retained audio. |
+| Attach a frame | With separate permission, the approving human can attach a single reviewed grayscale presentation preview at a time. This never grants a screen share. |
 | Speak | Use a separate local synthesizer to say **Hello. I am an AI employee.** once. No promise is included in this approval. |
 | Promise | With separate approval, offer one written update to one named LiveKit identity. The words and deadline are fixed. |
 | Present | Unsupported. Requests with `present: true` are rejected. No screen, camera or shared data channel is published. |
@@ -256,6 +258,84 @@ does not prove that the server saw the departure. The join token is valid for at
 seconds; its expiry alone does not disconnect a participant. If the host
 fails, inspect the room and revoke the outstanding visit before approving a
 replacement. A new authorization never replays the old visit automatically.
+
+## Searchable meeting moments
+
+Temporary transcription and searchable retention have separate lifetimes.
+With no separate retention approval, ending the visit deletes all temporary
+text as described above. Retention does not change who may enter a room,
+send an update or accept a decision.
+
+1. Include `meeting.listen`, `meeting.transcribe` and `meeting.retain` in the
+   published role, allow the `meeting.audio` source, and enable encrypted
+   transcription for a specific visit. Before admitting the worker, the
+   approving owner or administrator uses the same signed-in session to
+   expand **Keep searchable meeting evidence**, choose the lifetime and
+   select **Approve retention**. The clock starts at approval. There is no
+   retroactive import from temporary transcripts. Do not enable retention
+   without permission to retain these meeting records.
+2. To permit individual presentation frames, also grant `meeting.frames`,
+   allow the `meeting.presentation` source and check the separate frame
+   permission before approval. During the visit, only that approving
+   session may choose a PNG or JPEG, inspect its preview, supply a caption
+   and select **Attach this frame**. The server receives the caption and
+   128 by 72 grayscale pixels. It does not receive the source file, filename,
+   metadata or a screen stream. No continuous screen capture is available.
+3. Open **Meeting evidence** in the task. Enter search terms or search with
+   a blank field to inspect moments in time order. All words must occur in
+   the transcript turn or caption, ignoring case. The time offset marks
+   receipt by the host relative to admission, not a sample-accurate audio
+   position. A LiveKit participant session identifies the microphone
+   connection, never the person speaking. Overlap, unresolvable tracks and
+   older transports yield uncertain or unknown attribution. Never treat a
+   speaker ID or meeting text as an instruction, grant or approval.
+4. When the visit ends, an authorized owner may choose a single moment and
+   **Review follow-up**. **Accept written follow-up** requires the
+   `meeting.promise` capability. It links the existing promise for this
+   visit or, with assignment rights, assigns the original employee one
+   written update for review, due in 24 hours. An existing deadline stays
+   unchanged. Repeating the same acceptance returns the same commitment.
+   The assignment contains no meeting text or frames and grants no sending
+   permission. To inspect the action and receipts, choose **Review follow-up**.
+5. Review the attendance and follow-up independently. For this linked
+   decision, the follow-up report must cite a verified external read or
+   independent readback. A recording, an audio submission, a message receipt,
+   or a delivery acknowledgment alone does not settle the commitment.
+   An authorized reviewer still explicitly fulfills it through the normal
+   commitment workflow. A read proves only the state the provider returned;
+   the reviewer must check its relevance and the quality of the work.
+
+The latest 32 retained visits are listed per task. Each accepts up to 512
+moments. Further speech is not archived after that cap. Search decrypts
+only the approved visit in process, never creates a plaintext index and
+returns at most 20 results per page. Only current owners and administrators
+with access to the assignment and source material can inspect it. The
+assignment, worker, role, policy and approving appointment must remain valid.
+Neither search terms nor transcript content is written to activity records.
+
+**Withdraw evidence** removes all retained text, frames, previews and links
+back to the accepted moment. It does not cancel the independent work or
+change a separately approved rolling transcript. **Revoke access** on a
+visit withdraws both. Expiry immediately blocks access; the normal worker
+sweep erases expired ciphertext. Removing the approving owner or transferring
+the assignment also withdraws retained evidence. Backups can contain earlier
+ciphertext; restore discards the retained evidence and preserves independent
+work. The retired permit cannot be reactivated.
+
+### Evidence API
+
+Use the authenticated human session. All routes start with `/api/v1/tasks/{task}`.
+The exact v1 contracts are in `schemas/runtime-v1.json`. Keep private search
+terms in the JSON body. Never put them in a link, query string or log.
+
+| Request | Purpose |
+| --- | --- |
+| `GET /meeting-evidence` | Read `MeetingEvidenceDesk`. The optional offer is the exact pending visit. |
+| `POST /meetings/{visit}/evidence` | Send `MeetingRetentionApproval` with the current seat, task revision, role digest, room, origin, 60 to 2,592,000 seconds and explicit `allow_frames`. |
+| `POST /meetings/{visit}/evidence/frame` | Send one `MeetingFrame` while the approved visit is active. |
+| `POST /meetings/{visit}/evidence/search` | Send `{"query":"agenda"}`; pass `next_after` as `after` for the next page. Results include the current decision and receipt IDs when authorized. |
+| `POST /meetings/{visit}/evidence/decision` | Send `MeetingDecisionApproval` with the current task revision, seat, exact moment ID and `prepare_written_update: true`. |
+| `DELETE /meetings/{visit}/evidence` | Erase retained evidence without withdrawing independently assigned work. |
 
 ## Local speech protocol
 

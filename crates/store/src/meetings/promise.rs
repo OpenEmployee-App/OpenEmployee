@@ -105,6 +105,7 @@ pub(super) async fn eligible(tx: &mut Tx<'_>, actor: &Human, id: Uuid) -> Result
         AND v.expires_at>clock_timestamp() AND r.pack->'capabilities' ? 'meeting.promise'
         AND ($4='admin' OR s.company_requests OR seat_request_granted(s.id,$2))
         AND NOT EXISTS(SELECT FROM meeting_promises p WHERE p.task_id=v.task_id OR p.follow_up=v.task_id)
+        AND NOT EXISTS(SELECT FROM meeting_followups f WHERE f.task_id=v.task_id OR f.follow_up=v.task_id)
         AND NOT EXISTS(SELECT FROM meeting_promises p JOIN commitments c ON c.id=p.commitment_id
             WHERE c.seat_id=s.id AND c.state IN ('planned','communicated'))
         AND NOT EXISTS(SELECT FROM current_queue_members m WHERE m.seat_id=s.id AND m.max_open<=
@@ -241,35 +242,7 @@ impl Store {
         {
             return Err(Error::Denied);
         }
-        let commitment_id = Uuid::new_v4();
-        let due_at: DateTime<Utc> = sqlx::query_scalar(
-            "INSERT INTO commitments(id,seat_id,created_by,outcome,due_at)
-             VALUES ($1,$2,$3,$4,clock_timestamp()+interval '24 hours') RETURNING due_at",
-        )
-        .bind(commitment_id)
-        .bind(item.seat_id)
-        .bind(actor.id())
-        .bind(OUTCOME)
-        .fetch_one(&mut *tx)
-        .await?;
-        let (child,created)=Self::submit_in(&mut tx,actor,item.seat_id,OUTCOME,
-            json!({"request":"Prepare a written meeting update for the owner to review. Do not send it.",
-                "due_at":due_at,"commitment_id":commitment_id}),
-            &format!("meeting.{}",commitment_id.simple())).await?;
-        if !created {
-            return Err(Error::Conflict("meeting follow-up already assigned"));
-        }
-        sqlx::query("UPDATE tasks SET parent_id=$2 WHERE id=$1")
-            .bind(child.id)
-            .bind(task)
-            .execute(&mut *tx)
-            .await?;
-        sqlx::query("INSERT INTO commitment_tasks VALUES($1,$2),($1,$3)")
-            .bind(commitment_id)
-            .bind(task)
-            .bind(child.id)
-            .execute(&mut *tx)
-            .await?;
+        let (commitment_id, child, due_at) = assign(&mut tx, actor, item.seat_id, task).await?;
         sqlx::query(
             "INSERT INTO meeting_promises(visit_id,task_id,commitment_id,follow_up,recipient,words)
             VALUES($1,$2,$3,$4,$5,$6)",
@@ -277,7 +250,7 @@ impl Store {
         .bind(id)
         .bind(task)
         .bind(commitment_id)
-        .bind(child.id)
+        .bind(child)
         .bind(&scope.recipient)
         .bind(WORDS)
         .execute(&mut *tx)
@@ -287,7 +260,7 @@ impl Store {
             actor.id(),
             Some(task),
             "commitment.recorded",
-            json!({"id":commitment_id,"due_at":due_at,"visit":id,"follow_up":child.id}),
+            json!({"id":commitment_id,"due_at":due_at,"visit":id,"follow_up":child}),
         )
         .await?;
         current(&mut tx, id, false).await?;
@@ -297,7 +270,7 @@ impl Store {
             room: visit.room,
             origin: visit.origin,
             commitment_id,
-            follow_up: child.id,
+            follow_up: child,
             recipient: scope.recipient,
             words: WORDS.into(),
             due_at,
@@ -305,4 +278,44 @@ impl Store {
             fulfilled: false,
         })
     }
+}
+
+// Shared by pre-approved spoken promises and post-visit decisions. Never
+// copy a transcript or grant its authority to the follow-up.
+pub(super) async fn assign(
+    tx: &mut Tx<'_>,
+    actor: &Human,
+    seat: Uuid,
+    task: Uuid,
+) -> Result<(Uuid, Uuid, DateTime<Utc>), Error> {
+    let commitment_id = Uuid::new_v4();
+    let due_at: DateTime<Utc> = sqlx::query_scalar(
+        "INSERT INTO commitments(id,seat_id,created_by,outcome,due_at)
+             VALUES ($1,$2,$3,$4,clock_timestamp()+interval '24 hours') RETURNING due_at",
+    )
+    .bind(commitment_id)
+    .bind(seat)
+    .bind(actor.id())
+    .bind(OUTCOME)
+    .fetch_one(&mut **tx)
+    .await?;
+    let (child,created)=Store::submit_in(tx,actor,seat,OUTCOME,
+            json!({"request":"Prepare a written meeting update for the owner to review. Do not send it.",
+                "due_at":due_at,"commitment_id":commitment_id}),
+            &format!("meeting.{}",commitment_id.simple())).await?;
+    if !created {
+        return Err(Error::Conflict("meeting follow-up already assigned"));
+    }
+    sqlx::query("UPDATE tasks SET parent_id=$2 WHERE id=$1")
+        .bind(child.id)
+        .bind(task)
+        .execute(&mut **tx)
+        .await?;
+    sqlx::query("INSERT INTO commitment_tasks VALUES($1,$2),($1,$3)")
+        .bind(commitment_id)
+        .bind(task)
+        .bind(child.id)
+        .execute(&mut **tx)
+        .await?;
+    Ok((commitment_id, child.id, due_at))
 }

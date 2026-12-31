@@ -430,6 +430,13 @@ pub(crate) async fn pause_restored(db: &mut PgConnection) -> anyhow::Result<()> 
     sqlx::query("UPDATE research_standbys SET result='restored',ended_at=clock_timestamp() WHERE ended_at IS NULL")
         .execute(&mut *tx)
         .await?;
+    sqlx::raw_sql(
+        "UPDATE swarm_runs SET status='paused' WHERE status IN ('queued','running');
+         UPDATE swarm_children SET state='paused',lease_token=gen_random_uuid()
+         WHERE state IN ('running','queued');",
+    )
+    .execute(&mut *tx)
+    .await?;
     sqlx::query("UPDATE seats SET paused=true")
         .execute(&mut *tx)
         .await?;
@@ -452,8 +459,17 @@ pub(crate) async fn pause_restored(db: &mut PgConnection) -> anyhow::Result<()> 
     // A snapshot may predate a departure, group removal, or provider reply.
     // Keep task ownership and unsettled effects; re-authorize before acting.
     sqlx::raw_sql(
+        "DELETE FROM browser_sign_in_providers;
+         UPDATE browser_handoffs SET human_session=NULL,fill_nonce=NULL,
+         updated_at=clock_timestamp(),state=CASE WHEN submitted_at IS NULL THEN 'revoked'
+         ELSE 'reconciliation' END WHERE state IN ('pending','human_active');
+         UPDATE tasks SET state='needs_reconciliation',wake_on=NULL
+         WHERE state='waiting' AND id IN (SELECT task_id FROM browser_handoffs WHERE state='reconciliation');"
+    ).execute(&mut *tx).await?;
+    sqlx::raw_sql(
         "UPDATE meeting_visits SET revoked_at=clock_timestamp() WHERE revoked_at IS NULL AND ended_at IS NULL;
          DELETE FROM meeting_transcripts;
+         UPDATE meeting_retention SET withdrawn_at=clock_timestamp() WHERE withdrawn_at IS NULL;
          UPDATE approvals a SET expires_at=least(a.expires_at,clock_timestamp())
          FROM proposals p WHERE p.id=a.proposal_id AND p.state IN ('proposed','dispatching');
          UPDATE managed_request_authorities SET expires_at=least(expires_at,clock_timestamp());
@@ -706,6 +722,10 @@ pub(crate) async fn pause_restored(db: &mut PgConnection) -> anyhow::Result<()> 
 #[cfg(all(
     test,
     not(feature = "ci-test-jobs"),
-    not(feature = "ci-test-rest-knowledge")
+    not(feature = "ci-test-rest-platform"),
+    any(
+        not(feature = "ci-test-rest-knowledge"),
+        feature = "ci-test-rest-workflows"
+    )
 ))]
 mod tests;

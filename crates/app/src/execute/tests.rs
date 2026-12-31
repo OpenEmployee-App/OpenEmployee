@@ -19,6 +19,23 @@ use std::{
 const RESOURCE: &str = "invoice-01";
 const CAPABILITY: &str = "billing.reconcile";
 
+#[test]
+fn extended_brief_windows_respect_the_operators_override() {
+    let worker = Runtime::new(Duration::from_secs(10)).unwrap();
+    for (tokens, seconds) in [(1024, 10), (4096, 20), (8192, 20)] {
+        assert_eq!(worker.brief_timeout(tokens), Duration::from_secs(seconds));
+    }
+    for limit in [Duration::from_millis(650), Duration::from_secs(55)] {
+        let configured = Runtime::new(Duration::from_secs(10))
+            .unwrap()
+            .with_research_timeout(limit)
+            .unwrap();
+        for tokens in [1024, 4096, 8192] {
+            assert_eq!(configured.brief_timeout(tokens), limit);
+        }
+    }
+}
+
 #[derive(Default)]
 struct FixtureProvider {
     writes: AtomicUsize,
@@ -100,7 +117,7 @@ async fn delayed_ack(
     // update. Neither an impatient requester nor an owner can race the receipt.
     let sender = Runtime::new(Duration::from_secs(20)).unwrap();
     let db = store.clone();
-    let dispatch = tokio::spawn(async move { sender.step(&db, None).await });
+    let dispatch = tokio::spawn(async move { Box::pin(sender.step(&db, None)).await });
     {
         tokio::time::timeout(Duration::from_secs(10), f.first_write.notified())
             .await
@@ -263,6 +280,8 @@ async fn invoice_cycle(pool: PgPool) {
         arguments: BTreeMap::from([("status".into(), json!("matched"))]),
     });
     let runtime = Runtime::new(Duration::from_secs(1)).unwrap();
+    // Construct the large executor future in one frame, outside the scenario.
+    let step = || Box::pin(runtime.step(&store, None));
     store.set_source_rules(&admin,shadow,serde_json::from_value(json!({
         "expected_revision":0,
         "rules":[
@@ -284,7 +303,7 @@ async fn invoice_cycle(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(
-        Box::pin(runtime.step(&store, None)).await.unwrap(),
+        step().await.unwrap(),
         Step::Held {
             task_id: blocked.id
         }
@@ -301,7 +320,7 @@ async fn invoice_cycle(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(
-        Box::pin(runtime.step(&store, None)).await.unwrap(),
+        step().await.unwrap(),
         Step::Preview {
             task_id: preview.id
         }
@@ -316,7 +335,7 @@ async fn invoice_cycle(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(
-        Box::pin(runtime.step(&store, None)).await.unwrap(),
+        step().await.unwrap(),
         Step::AwaitingApproval { task_id: task.id }
     );
     let review = store.detail(&admin, task.id).await.unwrap().review.unwrap();
@@ -393,7 +412,7 @@ async fn invoice_cycle(pool: PgPool) {
     let attempt_id = Box::pin(delayed_ack(&store, &f, &admin, &requester, task.id, live)).await;
     assert_eq!(f.model_calls.load(Ordering::SeqCst), prior_calls);
     assert_eq!(
-        Box::pin(runtime.step(&store, None)).await.unwrap(),
+        step().await.unwrap(),
         Step::OutcomeReview { task_id: task.id }
     );
     assert_eq!(f.writes.load(Ordering::SeqCst), 1);
@@ -488,7 +507,7 @@ async fn invoice_cycle(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(
-        Box::pin(runtime.step(&store, None)).await.unwrap(),
+        step().await.unwrap(),
         Step::AwaitingApproval {
             task_id: uncertain.id
         }
@@ -507,15 +526,12 @@ async fn invoice_cycle(pool: PgPool) {
     let Step::Reconciliation {
         task_id,
         attempt_id,
-    } = Box::pin(runtime.step(&store, None)).await.unwrap()
+    } = step().await.unwrap()
     else {
         panic!("write should be uncertain")
     };
     assert_eq!(task_id, uncertain.id);
-    assert_eq!(
-        Box::pin(runtime.step(&store, None)).await.unwrap(),
-        Step::Idle
-    );
+    assert_eq!(step().await.unwrap(), Step::Idle);
     assert_eq!(f.writes.load(Ordering::SeqCst), 2);
     let held = store.detail(&admin, uncertain.id).await.unwrap();
     assert_eq!(held.task.state, "needs_reconciliation");
@@ -544,10 +560,7 @@ async fn invoice_cycle(pool: PgPool) {
         .set_priority(&admin, denied.id, denied.revision, 95)
         .await
         .unwrap();
-    assert_eq!(
-        Box::pin(runtime.step(&store, None)).await.unwrap(),
-        Step::Held { task_id: denied.id }
-    );
+    assert_eq!(step().await.unwrap(), Step::Held { task_id: denied.id });
     assert_eq!(f.model_calls.load(Ordering::SeqCst), 4);
 
     assert!(
@@ -603,7 +616,7 @@ async fn invoice_cycle(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(
-        Box::pin(runtime.step(&store, None)).await.unwrap(),
+        step().await.unwrap(),
         Step::Held {
             task_id: restricted.id
         }

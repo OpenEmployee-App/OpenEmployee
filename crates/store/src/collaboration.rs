@@ -322,6 +322,9 @@ impl Store {
             AND EXISTS(SELECT 1 FROM commitment_tasks WHERE commitment_id=c.id)
             AND NOT EXISTS(SELECT 1 FROM commitment_tasks ct JOIN tasks t ON t.id=ct.task_id
                 WHERE ct.commitment_id=c.id AND t.state<>'done')
+            AND NOT EXISTS(SELECT FROM meeting_followups mf WHERE mf.commitment_id=c.id
+                AND NOT EXISTS(SELECT FROM meeting_verified_followups vf WHERE vf.commitment_id=c.id
+                   AND task_knowledge_current(vf.follow_up) AND task_knowledge_readable(vf.follow_up,$1)))
             AND NOT EXISTS(SELECT FROM team_rounds ro WHERE ro.commitment_id=c.id
                 AND NOT EXISTS(SELECT FROM complete_rounds ready WHERE ready.id=ro.id))"
         ))

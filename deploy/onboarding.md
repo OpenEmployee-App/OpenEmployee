@@ -200,12 +200,28 @@ Each recommendation, direct answer round or draft first rechecks earlier
 evidence, then can add up to two new passages per selected collection,
 with 24 passages across the interview. Search is bounded to six local
 lookups per collection per round.
+The interview uses at most the first 1,600 characters of each passage.
+Open **Supporting evidence** to see the same excerpt. A notice marks
+shortened passages (`excerpt_truncated: true` in the references response).
+Check the full passage in Knowledge for later conditions or exceptions
+before confirming an answer.
+
 Missing evidence is not proof that there is no applicable procedure. If
 needed, narrow the source selection or include the relevant passage in a
 new brief. Earlier answers carry forward unless a correction reopens later
 rounds. A lost reply is a reason to reload the interview, not to start over.
 
 ### When questions do not load
+
+If the model service returns HTTP 422, Role Studio names the request it
+rejected and reopens your saved interview. Check the format or direct-answer
+setting before requesting another round. The service may already have
+processed or charged for the request. No HTTP response, timeout or lost
+reply triggers an automatic resubmission.
+
+If the operating system refuses the connection before the request can be
+sent, the interview client may try to connect once more to the same endpoint.
+That connection uses the original deadline and spend reservation.
 
 If the first save loses its reply, choose **Retry same brief**. This opens
 the saved interview or completes the original save using the same details.
@@ -315,6 +331,15 @@ The workbook separately checks the meaning of a well-formed reply.
 The editor keeps the prior round on all four failures.
 
 ### Write the first draft yourself
+
+If an older interview has missing or repeated handbook topics, Role
+Studio shows the previous handbook as read only. The original editor
+can choose **Write the draft myself** to recover without an approved
+model. Write the duties and both examples again. Saving carries over
+the eleven saved answers, their sources and the existing open questions.
+It clears practice results for the new version. Prior revisions and an
+already adopted handbook remain available. A valid draft cannot be
+replaced through this form.
 
 After all 11 topics are covered, choose **Write the draft myself**. Use
 this when the model cannot finish its reply, or to teach a role without

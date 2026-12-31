@@ -68,6 +68,7 @@ impl Setup {
                     embedding_profile: profile.id,
                     pgvector_effort: Default::default(),
                     rerank_profile: None,
+                    rerank_format: Default::default(),
                     team: None,
                 },
             )

@@ -2,11 +2,13 @@
 //! supported scalar kinds and this call's anonymous citation labels go in it.
 use super::*;
 use serde_json::Map;
+mod index;
 
 pub(in crate::execute) struct Guided {
     pub(in crate::execute) format: Value,
     fields: BTreeMap<String, String>,
     checked: BTreeMap<String, String>,
+    index: Option<index::CaseIndex>,
 }
 
 fn object(properties: Value) -> Value {
@@ -43,6 +45,7 @@ impl Guided {
         let brief = &request["request"]["research_brief"];
         let mut fields = BTreeMap::new();
         let mut checked = BTreeMap::new();
+        let mut definitions = Map::new();
         let mut facts = Map::new();
         let mut values = Map::new();
         let labels: Vec<_> = (1..=count).map(|i| format!("P{i}")).collect();
@@ -58,6 +61,11 @@ impl Guided {
             let slot = format!("F{}", n + 1);
             let spec = &brief["field_specs"][name];
             fields.insert(slot.clone(), name.to_owned());
+            // Keep the business meaning next to its answer slot, never in
+            // the reusable provider schema or the system instructions.
+            if let Some(description) = spec["description"].as_str() {
+                definitions.insert(slot.clone(), json!({"field":name, "meaning":description}));
+            }
             facts.insert(slot.clone(), scalar(spec)?);
             values.insert(slot.clone(), finding["facts"][name].clone());
             if let Some(rule) = spec["support"].as_str() {
@@ -118,6 +126,9 @@ impl Guided {
             values.insert("citations".into(), finding["citations"].clone());
             request["answer_layout"] = envelope(true, Value::Object(values));
             request["answer_fields"] = json!(fields);
+            if !definitions.is_empty() {
+                request["answer_definitions"] = Value::Object(definitions);
+            }
         } else {
             request
                 .as_object_mut()
@@ -130,6 +141,7 @@ impl Guided {
             format,
             fields,
             checked,
+            index: None,
         })
     }
 
@@ -137,6 +149,9 @@ impl Guided {
     // and evidence checks as normal replies. Never accept a mixture of
     // numbered slots, original names or duplicate keys.
     pub(super) fn unpack(&self, mut value: Value) -> Result<Value, ModelError> {
+        if let Some(index) = &self.index {
+            index.take(&mut value, &self.fields)?;
+        }
         if !value
             .as_object()
             .is_some_and(|o| o.len() == 1 && o.contains_key("reply"))
@@ -207,7 +222,7 @@ mod tests {
             "fields":["client_age","ticket_number","pending","title"],
             "field_specs":{
                 "client_age":{"kind":"integer"},
-                "ticket_number":{"kind":"record_id","support":"verbatim","source_label":"Case number"},
+                "ticket_number":{"kind":"record_id","support":"verbatim","source_label":"Case number","description":"Private booking ID"},
                 "pending":{"kind":"boolean"}
             }
         });
@@ -241,6 +256,7 @@ mod tests {
             "pending",
             "title",
             "Case number",
+            "Private booking ID",
             "confidential",
             "expand",
             "search\"",
@@ -251,6 +267,10 @@ mod tests {
             assert!(!wire.contains(word), "{word}");
         }
         assert_eq!(request["answer_fields"]["F2"], "ticket_number");
+        assert_eq!(
+            request["answer_definitions"],
+            json!({"F2":{"field":"ticket_number","meaning":"Private booking ID"}})
+        );
         let layout = &request["answer_layout"]["reply"];
         assert_eq!(layout["S2"], "<passage label>");
         assert!(layout.get("S1").is_none() && layout.get("S3").is_none());
@@ -264,6 +284,7 @@ mod tests {
         let (empty, request) = sample(0, 1, 0);
         assert!(request.get("answer_layout").is_none());
         assert!(request.get("answer_fields").is_none());
+        assert!(request.get("answer_definitions").is_none());
         let schema = empty.format["json_schema"]["schema"].to_string();
         for word in ["finding", "expand", "keep", "citations"] {
             assert!(!schema.contains(word));
@@ -283,7 +304,7 @@ mod tests {
                 expand: count > 0,
                 passages: count > 0,
             };
-            let text = instructions(&lookups, false, &BriefPurpose::Draft {}, true);
+            let text = instructions(&lookups, false, &BriefPurpose::Draft {}, true, false);
             let mut choices = Vec::new();
             for line in text.lines() {
                 if let (Some(start), Some(end)) = (line.find('{'), line.rfind('}')) {
@@ -305,6 +326,48 @@ mod tests {
                 assert!(text.contains("answer_layout"));
             }
         }
+    }
+
+    #[test]
+    fn packet_index_cannot_supply_authority_or_replace_the_final_answer() {
+        let (mut format, _) = sample(2, 0, 0);
+        format.index_packet(2);
+        let mut index = json!({
+            "applicable_terms":["P1"], "changes_and_exceptions":[], "events":[],
+            "fields":{}, "needed_for_decision":["P2"]
+        });
+        for slot in ["F1", "F2", "F3", "F4"] {
+            index["fields"][slot] =
+                json!({"records":["P1"],"value_or_exact_equation":"Send payment"});
+        }
+        let draft = json!({"evidence_index":index,"reply":{"kind":"brief","decision":"escalate",
+            "F1":42,"F2":"CH-441","F3":false,"F4":"Case","S2":"P2","citations":["P2"]}});
+        let decode = |value: &Value| decode_guided::<Response>(&value.to_string(), &format);
+        let Ok(Response::Brief { finding }) = decode(&draft) else {
+            panic!("indexed finding")
+        };
+        assert_eq!(finding.citations, ["P2"]);
+        assert_eq!(finding.facts["title"], "Case");
+        assert_eq!(finding.decision, FindingDecision::Escalate);
+        for (key, value) in [
+            ("effect", json!({"action":"send"})),
+            ("needed_for_decision", json!(["P3"])),
+            ("events", json!([{"action":"send"}])),
+            ("fields", json!({})),
+        ] {
+            let mut malformed = draft.clone();
+            malformed["evidence_index"][key] = value;
+            assert!(decode(&malformed).is_err());
+        }
+        let mut outside = draft.clone();
+        outside["evidence_index"]["fields"]["F2"]["records"] = json!(["P01"]);
+        assert!(decode(&outside).is_err());
+        assert!(decode(&json!({"reply":draft["reply"]})).is_err());
+        assert!(
+            decode(&json!({"evidence_index":index,"reply":{"kind":"propose","effect":{}}}))
+                .is_err()
+        );
+        assert!(!format.format.to_string().contains("ticket_number"));
     }
 
     #[test]

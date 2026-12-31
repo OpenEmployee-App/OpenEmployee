@@ -139,6 +139,7 @@ impl Site {
                         brief_reply_tokens: None,
                         direct_brief_replies: false,
                         guided_brief_replies: false,
+                        review_packet_findings: false,
                         collections: [self.collection].into(),
                     }),
                 },
@@ -338,6 +339,7 @@ async fn procedure_reviews_do_not_refresh_unrelated_synchronized_matches(pool: s
                     brief_reply_tokens: None,
                     direct_brief_replies: false,
                     guided_brief_replies: false,
+                    review_packet_findings: false,
                 }),
             },
         )
@@ -663,6 +665,7 @@ async fn assigned_work_and_owner_changes_outlive_an_idle_scan(pool: sqlx::PgPool
                         brief_reply_tokens: None,
                         direct_brief_replies: false,
                         guided_brief_replies: false,
+                        review_packet_findings: false,
                         collections: [f.collection].into(),
                     }),
                 },

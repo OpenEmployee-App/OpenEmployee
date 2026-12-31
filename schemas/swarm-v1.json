@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OpenEmployee bounded swarm plan v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "parent_seat", "title", "objective", "topology", "nodes", "budget", "policy", "revision"],
+  "properties": {
+    "id": {"type": "string", "format": "uuid"},
+    "parent_seat": {"type": "string", "format": "uuid"},
+    "task_id": {"type": ["string", "null"], "format": "uuid"},
+    "commitment_id": {"type": ["string", "null"], "format": "uuid"},
+    "title": {"type": "string", "minLength": 1, "maxLength": 220},
+    "objective": {"type": "string", "minLength": 1, "maxLength": 16384},
+    "topology": {"enum": ["sequential", "parallel", "dag"]},
+    "nodes": {
+      "type": "array", "minItems": 1, "maxItems": 256,
+      "items": {
+        "type": "object",
+        "properties": {
+          "targets": {
+            "type": "array", "maxItems": 64,
+            "items": {
+              "type": "object", "additionalProperties": false,
+              "required": ["connection", "resource"],
+              "properties": {
+                "connection": {"type": "string", "format": "uuid"},
+                "resource": {"type": "string", "minLength": 1, "maxLength": 384}
+              }
+            }
+          }
+        }
+      }
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "wall_clock_seconds",
+        "max_children",
+        "max_parallel",
+        "max_depth",
+        "max_retries",
+        "max_tool_calls",
+        "max_messages",
+        "provider_budget_micros",
+        "storage_bytes"
+      ],
+      "properties": {
+        "wall_clock_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400
+        },
+        "max_children": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "max_parallel": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "max_depth": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "max_retries": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "max_tool_calls": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "max_messages": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "provider_budget_micros": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000000000
+        },
+        "storage_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 68719476736
+        },
+        "max_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 1000000000,
+          "default": 1000000
+        },
+        "max_workspaces": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 64
+        },
+        "max_browser_sessions": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 64
+        },
+        "max_code_sessions": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 64
+        },
+        "max_workspace_seconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 5529600
+        }
+      }
+    },
+    "policy": {"type": "object"},
+    "revision": {"type": "integer", "minimum": 1}
+  }
+}

@@ -394,6 +394,51 @@ async fn teach_publish_replay_and_transfer_only_the_reviewed_handbook(pool: sqlx
         accept(false).send().await.unwrap().status(),
         StatusCode::CONFLICT
     );
+    // Simulate a pre-upgrade snapshot with a pending handoff and a role
+    // digest that still matches. Neither owner may reuse the old review.
+    let interview = Uuid::parse_str(book["id"].as_str().unwrap()).unwrap();
+    let revision = book["revision"].as_i64().unwrap();
+    let original: Value = sqlx::query_scalar(
+        "SELECT state FROM onboarding_revisions WHERE session_id=$1 AND revision=$2",
+    )
+    .bind(interview)
+    .bind(revision)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let mut stale = original.clone();
+    let entries = stale["draft"]["handbook"].as_array_mut().unwrap();
+    entries.push(entries[0].clone());
+    let restore = |state: Value| {
+        sqlx::query("UPDATE onboarding_revisions SET state=$3 WHERE session_id=$1 AND revision=$2")
+            .bind(interview)
+            .bind(revision)
+            .bind(state)
+            .execute(&pool)
+    };
+    restore(stale).await.unwrap();
+    for request in [
+        options(),
+        direct(&teacher_key),
+        offer(Uuid::new_v4()),
+        preview(&recipient_key),
+        accept(true),
+    ] {
+        let response = request.send().await.unwrap();
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        assert!(
+            response
+                .text()
+                .await
+                .unwrap()
+                .contains("Generate a different draft")
+        );
+    }
+    assert_eq!(
+        store.handbook(&recipient, seat, None).await.unwrap()["revision"],
+        0
+    );
+    restore(original).await.unwrap();
     for reader in [teacher.id(), agent, recipient.id()] {
         let refused = super::expire_handbook_reader(
             &pool,

@@ -61,6 +61,7 @@ impl Fixture {
                         brief_reply_tokens: None,
                         direct_brief_replies: false,
                         guided_brief_replies: false,
+                        review_packet_findings: false,
                     }),
                 },
             )
@@ -613,6 +614,7 @@ async fn calculation_handoff_rechecks_unselected_synchronized_context(pool: sqlx
                     brief_reply_tokens: None,
                     direct_brief_replies: false,
                     guided_brief_replies: false,
+                    review_packet_findings: false,
                 }),
             },
         )

@@ -19,7 +19,9 @@ jobs:
         working-directory: .oe-source
     env:
       # Bound simultaneous compiler processes and disposable test databases.
-      CARGO_BUILD_JOBS: "3"
+      # The self-hosted runner shares memory with Docker and PostgreSQL.
+      # Keep compiler parallelism at one process so the full suite is not OOM-killed.
+      CARGO_BUILD_JOBS: "1"
       RUST_TEST_THREADS: "1"
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
@@ -191,9 +193,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for package in openemployee-domain openemployee-store openemployee-connectors openemployee-guest-runner openemployee; do
+          for package in openemployee-domain openemployee-store openemployee-connectors openemployee-guest-runner; do
             cargo clippy --locked --package "$package" --all-targets --jobs 1 -- -D warnings
           done
+          # The unsliced app test harness can exceed the worker memory limit
+          # even with one compiler. Use the same features as the test build.
+          python3 -B scripts/ci-postgres.py --lint-app-tests
           # Keep the app's integration targets explicit: package slicing must not
           # silently drop a test target when the workspace is split.
           for target in assistant_replicas controller_shutdown file_review media_retrieval proposal_review; do

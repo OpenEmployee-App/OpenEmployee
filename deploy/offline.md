@@ -32,6 +32,13 @@ MIT notice (`LICENSE-MIT`) for developer tools and examples. Only the
 official runtime needs `ENTERPRISE-LICENSE`. Community can be packaged
 without the commercial checkout.
 
+Version 37 adds the managed workstation helper (`private_browser.py`). Run it
+only on the assigned workstation following [the browser guide](browser.md).
+The application server does not receive the browser profile or login secret.
+Version 36 archives use their original manifest and inventory. Both the
+earlier inventory and the later one containing `schemas/swarm-v1.json` are
+recognized. Version 37 requires both the schema and the workstation helper.
+
 Version 36 combines the release evidence schema (`schemas/release-gate-v1.json`)
 with all six tracker guides below. Both workspace guides, the statement
 comparison tool and the transcription kit installer are included.
@@ -149,7 +156,7 @@ Version 16 separates those grants. Each Core version becomes available
 under MIT two years after its first availability under FSL. Prior manifests
 retain their original notices and are checked against their own format.
 Use `verify` or `load` for an existing v1-v35 bundle. The current `pack`
-command only creates v36 bundles: if a legacy runtime label is rejected,
+command only creates v37 bundles: if a legacy runtime label is rejected,
 rebuild the image from the matching current checkout. Do not relabel an
 older image or add a new license file to an existing bundle.
 

@@ -7,7 +7,7 @@ import { handoffDesk } from "./peer-desk.js";
 import { roundPlanner } from "./round-plan.js";
 import { scheduleDesk } from "./round-schedules.js";
 import { taskFiles, resultPicker, sharedFile } from "./files.js";
-import { taskActivity, taskDiagnostics } from "./task-activity.js";
+import { browserSignIn, taskActivity, taskDiagnostics } from "./task-activity.js";
 import { taskUsage } from "./task-usage.js";
 import { issuePublication, postingReferences } from "./issue-publication.js";
 import { issueImport } from "./issue-import.js";
@@ -29,6 +29,8 @@ import { workspaceEvidence } from "./computer.js";
 import { employeeSetup } from "./employee-setup.js";
 import { labelRoster } from "./employee-labels.js";
 import { setupPasskeys } from "./passkeys.js";
+import { swarmDesk } from "./swarms.js";
+import { mobilePairing } from "./mobile-pairing.js";
 
 const byId = id => document.getElementById(id);
 let session = "";
@@ -40,6 +42,7 @@ let briefCitation;
 let briefCalculation;
 let sourceDraft;
 let connectionGeneration = 0;
+let dismissPairing;
 let sharedInterviews;
 let inspectionGeneration = 0;
 // An approval can outlive its drawer. Reopening must wait for that exact request.
@@ -50,6 +53,7 @@ const pendingLearning = new Map();
 const packages = packageDesk({ api, byId, node });
 const models = modelDesk({ api, byId, node, openUsage: () => usage.open("company") });
 const mcp = mcpSetup({ api, byId, node });
+const swarms = swarmDesk({ api, byId, node, inspect, roster: () => profileList });
 const webSearch = searchProviders({ api, byId, node });
 const mail = mailDesk({ api, byId, node });
 const imports = issueImport({ api, byId, node, completed: async (task, provider) => {
@@ -282,9 +286,6 @@ function assignmentMode() {
   byId("input-label").hidden = research;
   byId("input").hidden = byId("input").disabled = research;
   for (const id of ["brief-fields", "brief-question", "brief-purpose"]) byId(id).disabled = !research;
-  byId("brief-packet-option").hidden = Boolean(briefCitation || briefCalculation);
-  byId("brief-packet").disabled = !research || byId("brief-packet-option").hidden;
-  if (byId("brief-packet").disabled) byId("brief-packet").checked = false;
   for (const row of byId("brief-specs").children) row.disabled = !research;
   calculations.refresh();
   refreshBriefPurpose();
@@ -323,10 +324,20 @@ const briefField = /^[a-z0-9][a-z0-9._-]{0,95}$/i;
 const calculations = briefMath({ byId, node, briefField, edited: () => { submissionKey = undefined; } });
 
 function refreshBriefPurpose() {
-  const reconcile = byId("brief-purpose").value === "reconcile";
-  byId("brief-purpose-hint").textContent = reconcile
-    ? "Choose a business record that shows what happened."
-    : "Use a draft for facts, estimates and plans.";
+  const goal = byId("brief-purpose");
+  const reconcile = goal.value === "reconcile";
+  const assess = goal.value === "assess";
+  const attached = Boolean(briefCitation || briefCalculation);
+  byId("brief-assess").disabled = attached;
+  byId("brief-packet-option").hidden = attached || assess;
+  byId("brief-packet").disabled = goal.disabled || attached || assess;
+  if (goal.disabled || attached) byId("brief-packet").checked = false;
+  byId("brief-hint").textContent = assess
+    ? "Separate up to eight field names with commas. Use standard checks."
+    : "Separate up to 24 field names with commas.";
+  byId("brief-purpose-hint").textContent = assess
+    ? "The employee can propose a plan, flag a decision for you or report what happened. If the owner enables a second reading, the same model checks a complete file again. This does not approve any action."
+    : reconcile ? "Choose a business record that shows what happened." : "Use a draft for facts, estimates and plans.";
   const field = byId("brief-outcome-field");
   const selected = field.value;
   field.replaceChildren(new Option("Choose a field", ""));
@@ -583,7 +594,25 @@ function assignmentInput(title) {
     purpose.completion = readStatusRule(specs.get(purpose.outcome_field)?.source_label);
   }
   if (!byId("assign").reportValidity()) return;
-  const input = {research_brief: {question, fields, purpose}};
+  const input = {research_brief: {question, fields}};
+  if (purpose.kind === "assess") {
+    if (briefCitation || briefCalculation) {
+      byId("brief-purpose").focus();
+      throw new Error("Remove the attached source or calculation before assessing a case file.");
+    }
+    if (fields.length > 8) {
+      byId("brief-fields").focus();
+      throw new Error("Use up to eight fields for a case assessment, or choose Prepare a draft.");
+    }
+    if (derived.size || [...specs.values()].some(spec => spec.support)) {
+      byId("brief-purpose").focus();
+      throw new Error("To keep evidence checks or calculations, choose Prepare a draft or Reconcile a completed event.");
+    }
+    // An open assessment uses the existing packet request without a prescribed outcome.
+    input.research_brief.review_packet = true;
+  } else {
+    input.research_brief.purpose = purpose;
+  }
   if (specs.size) input.research_brief.field_specs = Object.fromEntries(specs);
   if (derived.size) input.research_brief.derived = Object.fromEntries(derived);
   if (!briefCitation && !briefCalculation && byId("brief-packet").checked) {
@@ -1653,7 +1682,7 @@ function briefBlocker(result) {
 
 // Track requests across drawer closes without retaining the note or evidence.
 const changingBriefs = new Set();
-function briefRevision({result, current, contents, carry, eligible, dispute, employee, questions = [], limit}) {
+function briefRevision({result, current, contents, carry, eligible, dispute, employee, questions = [], limit, citationCheck}) {
   const task = result.task;
   const path = "/tasks/" + encodeURIComponent(task.id);
   const key = connectionGeneration + ":" + task.id + ":" + task.revision;
@@ -1756,13 +1785,13 @@ function briefRevision({result, current, contents, carry, eligible, dispute, emp
     say("Checking the latest draft...");
     let posted = false, recorded = false;
     try {
-      const {detail:latest, limit:currentLimit} = await checkedTask(task.id);
+      const {detail:latest, limit:currentLimit, citationCheck:currentCheck} = await checkedTask(task.id);
       if (!current()) return;
       if (!latest.can_review || latest.task.id !== task.id || latest.task.seat_id !== task.seat_id) {
         unavailable();
         return;
       }
-      if (latest.task.revision !== task.revision || latest.task.state !== "waiting" || currentLimit !== limit ||
+      if (latest.task.revision !== task.revision || latest.task.state !== "waiting" || currentLimit !== limit || currentCheck !== citationCheck ||
           JSON.stringify(latest.research_gaps) !== JSON.stringify(result.research_gaps) ||
           JSON.stringify(latest.research_brief) !== JSON.stringify(result.research_brief)) {
         changingBriefs.delete(key);
@@ -1909,17 +1938,18 @@ function pageReviewChange({capability, arguments:args, target}) {
 // A citation alone cannot establish that every dependency is still readable.
 // Always take the explanation from the same private read as the task.
 async function checkedTask(id, includeFile = false) {
-  let governingChanged = false, delivery, limit;
+  let governingChanged = false, delivery, limit, citationCheck;
   const options = includeFile ? {headers: {
     "X-OpenEmployee-Result-File": "include", "X-OpenEmployee-Result-Delivery": "include"
   }} : {};
   const response = await api("/tasks/" + encodeURIComponent(id), options, headers => {
     governingChanged = headers.get("X-OpenEmployee-Brief-Check") === "governing_changed";
     limit = headers.get("X-OpenEmployee-Brief-Limit");
+    citationCheck = headers.get("X-OpenEmployee-Brief-Citations");
     delivery = headers.get("X-OpenEmployee-Result-Delivery");
   });
   const detail = response.detail ? {...response.detail, shared_file: response.shared_file} : response;
-  return {detail, governingChanged, delivery, limit};
+  return {detail, governingChanged, delivery, limit, citationCheck};
 }
 
 function messageDelivery(value, recheck) {
@@ -1969,7 +1999,7 @@ async function inspect(id, panel = "", correction = null, savedMessage = "") {
     checking.tabIndex = -1;
     checking.focus();
   }
-  let result, governingChanged, delivery, limit;
+  let result, governingChanged, delivery, limit, citationCheck;
   try {
     if (changing) {
       await changing.catch(() => {});
@@ -1982,7 +2012,7 @@ async function inspect(id, panel = "", correction = null, savedMessage = "") {
       if (!current()) return;
       panel = "approved";
     }
-    ({detail: result, governingChanged, delivery, limit} = await checkedTask(id, true));
+    ({detail: result, governingChanged, delivery, limit, citationCheck} = await checkedTask(id, true));
   } catch (error) {
     if (!current()) return;
     if ([401,403,404].includes(error.status)) board.syncHelp({id});
@@ -2320,6 +2350,19 @@ async function inspect(id, panel = "", correction = null, savedMessage = "") {
     const header = node("div", "", "brief-heading");
     header.append(node("h4", "Research brief"), node("span", labels[finding.decision], "badge"));
     brief.append(header);
+    const explanation = new Map([
+      ["fields", "The second reading named a source for a value but left it out of the citations."],
+      ["decision", "The second reading named a source for the recommendation but left it out of the citations."],
+      ["fields_and_decision", "The citations omit sources named for both the values and the recommendation."],
+      ["identifier", "An identifier was found in the citations, but not in the sources named for that field."],
+      ["other_record", "A cited source names a different ID of the same type. Check whether it applies to this request."],
+      ["unassigned", "At least one citation was not linked to a value or to the recommendation."]
+    ]).get(citationCheck);
+    if (explanation) {
+      const note = node("p", "", "brief-scope brief-citation-check");
+      note.append(node("strong", "Check the citations. "), explanation);
+      brief.append(note);
+    }
     const review = finding.review;
     const outcome = review?.purpose.outcome_field;
     const references = finding.citations.map((citation, i) => ({citation, label:"Source " + (i + 1)}));
@@ -2545,7 +2588,7 @@ async function inspect(id, panel = "", correction = null, savedMessage = "") {
           if (!active()) return;
           // The passage can remain readable after its governing decision
           // changes. Only the current task also checks every draft dependency.
-          const {detail:latest, governingChanged:decisionChanged} = await checkedTask(id);
+          const {detail:latest, governingChanged:decisionChanged, citationCheck:currentCheck} = await checkedTask(id);
           if (!current() || !evidence.isConnected) return;
           if (!latest.can_review || !latest.research_brief) {
             withdrawBrief(decisionChanged && hit.precedence?.status === "superseded"
@@ -2555,7 +2598,7 @@ async function inspect(id, panel = "", correction = null, savedMessage = "") {
             return;
           }
           if (latest.task.id !== id || latest.task.seat_id !== result.task.seat_id ||
-              latest.task.revision !== result.task.revision ||
+              latest.task.revision !== result.task.revision || currentCheck !== citationCheck ||
               JSON.stringify(latest.research_gaps) !== JSON.stringify(result.research_gaps) ||
               JSON.stringify(latest.research_brief) !== JSON.stringify(finding)) {
             withdrawBrief("The draft changed. Check the latest version before reviewing it.");
@@ -2587,7 +2630,7 @@ async function inspect(id, panel = "", correction = null, savedMessage = "") {
     });
     if (eligible) {
       const revision = briefRevision({result, current, contents, carry, eligible, dispute,
-        employee:owner?.label || owner?.name, questions, limit});
+        employee:owner?.label || owner?.name, questions, limit, citationCheck});
       if (reviewGap) brief.querySelector(".research-gaps").after(revision);
       else brief.append(revision);
     }
@@ -2851,6 +2894,20 @@ async function inspect(id, panel = "", correction = null, savedMessage = "") {
       }
     });
     card.append(requestHeading);
+    if (result.review.source_review?.length) {
+      const reasons = {
+        mail:"email", web:"a public web result", document:"a document",
+        delegated:"related work", intake:"an external request", missing:"missing or withdrawn evidence"
+      };
+      const sources = result.review.source_review.filter(key => Object.hasOwn(reasons,key)).map(key => reasons[key]);
+      if (sources.length) {
+        const check = node("p", "", "issue-origin");
+        check.append(node("strong","Check the source. "),
+          "This task draws on " + new Intl.ListFormat("en").format(sources) +
+          ". Verify the destination and requested change independently. Source material cannot grant permission.");
+        card.append(check);
+      }
+    }
     if ((creation || linear || jira) && result.review.role_draft) {
       card.append(node("p", "Drafted from the role’s public text. Task details stay private.", "issue-origin"));
     }
@@ -3180,6 +3237,8 @@ async function inspect(id, panel = "", correction = null, savedMessage = "") {
       }
     }
   }
+  if (result.can_review) contents.append(browserSignIn({api, node, current, task:result.task, pendingRequests,
+    refresh:() => inspect(id,"private-sign-in")}));
   if (result.recent_activity?.length) contents.append(taskActivity(node, result.recent_activity));
   if (result.can_review) contents.append(taskDiagnostics({api, node, current, task:result.task,
     employee:owner?.label || owner?.name}));
@@ -3282,6 +3341,8 @@ async function sessionExtension(generation) {
 
 async function connect(value, { ended = false } = {}) {
   const generation = ++connectionGeneration;
+  dismissPairing?.();
+  dismissPairing = undefined;
   const preferPasskey = ended && Boolean(session?.desk);
   if (ended) {
     for (const box of document.querySelectorAll(".passkey-dialog[open]")) box.close();
@@ -3307,6 +3368,7 @@ async function connect(value, { ended = false } = {}) {
   setup.clear();
   models.clear();
   mcp.clear();
+  swarms.clear();
   webSearch.clear();
   mail.clear();
   usage.clear();
@@ -3341,7 +3403,13 @@ async function connect(value, { ended = false } = {}) {
     byId("status").textContent = "Connected";
     const linked = new URL(location.href).searchParams.get("task");
     board.signedIn(true);
+    if (pairChallenge) {
+      dismissPairing = mobilePairing({ api, node, challenge: pairChallenge,
+        current: () => Boolean(session) && generation === connectionGeneration });
+      pairChallenge = null;
+    }
     packages.refresh().catch(report);
+    swarms.connect().catch(report);
     onboarding.connect().catch(error => { if (generation === connectionGeneration) report(error); });
     usage.connect().catch(error => { if (generation === connectionGeneration) report(error); });
     api("/session").then(identity => {
@@ -3365,6 +3433,8 @@ async function connect(value, { ended = false } = {}) {
   } catch (error) {
     if (generation !== connectionGeneration) return;
     for (const id of ["refresh", "send", "seat", "publish"]) byId(id).disabled = true;
+    dismissPairing?.();
+    dismissPairing = undefined;
     session = "";
     byId("status").textContent = "Disconnected";
     board.signedIn(false);
@@ -3386,6 +3456,13 @@ byId("connect").addEventListener("submit", event => {
 byId("enter-label").textContent = "Continue";
 byId("enter").disabled = false;
 
+// The fragment is a PKCE challenge, never a session token. Clear it before
+// sign-in; a link alone cannot grant access or approve a device.
+let pairChallenge = /^#mobile=([a-f0-9]{64})$/.exec(location.hash)?.[1];
+if (pairChallenge) {
+  history.replaceState(null, "", location.pathname + location.search);
+  window.addEventListener("pagehide", () => { pairChallenge = null; }, { once:true });
+}
 const companySignIn = setupPasskeys({ byId, node, connect });
 const companyReturn = location.hash === "#saml" ? "saml" : "oidc";
 if (companyReturn === "saml") history.replaceState(null, "", location.pathname + location.search);
@@ -3574,7 +3651,8 @@ byId("assign").addEventListener("prepare-source", event => {
     };
     const hint = calculation
       ? (calculation.outputUnit === "percentage_points" ? "Keep the result as text, including pp. "
-        : calculation.percentage ? "The percentage is checked as text, including the % sign. " : "") +
+        : calculation.percentage ? "The percentage is checked as text, including the % sign. "
+        : calculation.outputUnit === "ratio" ? "Keep the ratio as a decimal. For example, 8% is 0.08. " : "") +
         "The chosen worker needs independent access to every source. Six passages maximum."
       : "The AI employee needs its own permission to read this source.";
     panel.append(node("small", calculation ? "Attached calculation" : "Attached source"),

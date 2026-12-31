@@ -64,6 +64,70 @@ fn a_mention_or_nested_record_cannot_select_the_source() {
 }
 
 #[test]
+fn matching_table_row_preserves_complete_cell_boundaries() {
+    for sep in [" | ", "\t"] {
+        let record = [
+            ["Record ID", "Legal name", "Segment", "Start"],
+            ["RA-216", "South Lake", "North", "08:15"],
+            ["RA-261", "South Lake North", "West", "09:08"],
+        ]
+        .map(|row| row.join(sep))
+        .join("\r\n");
+        let cells = form(&record, "RA-261").unwrap();
+        assert_eq!(cells["legal name"], Some("South Lake North"));
+        assert_eq!(cells["segment"], Some("West"));
+        assert_eq!(cells["start"], Some("09:08"));
+        assert!(form(&record, "RA-26").is_none());
+        assert!(form(&record, "ra-261").is_none());
+    }
+}
+
+#[test]
+fn a_malformed_or_ambiguous_register_cannot_supply_a_cell() {
+    for text in [
+        "ID | Name\nRA-261 | One\nRA-261 | Two",
+        "ID | Site-Code | site_code\nRA-261 | North | South",
+        "ID | Name | Record ID\nRA-261 | North | RA-216",
+        "Name | ID\nNorth | RA-261",
+        "ID | Name\nRA-261 | North | Label",
+        "ID | Name\nRA-261 | North\nsubtotal",
+        "ID | Name\nRA-261 | North\nRA-216\tSouth",
+        "ID | Name\nRA-261 | North\u{2028}RA-216 | South",
+        "ID | Name\nRA-261 | North\nRA-216 | South\tSector",
+        "ID | Name\nRA-261 | \"North\nRA-216 | South\"",
+        "ID | Name\nRA-261 | North\nContinuation | South",
+        "ID | Name\nRA-261A | North",
+        "ID | Name\nEX-102 | RA-261",
+        "ID | Name\nRA-261 | North\n\nID | Name\nRA-261 | South",
+    ] {
+        assert!(form(text, "RA-261").is_none(), "{text}");
+    }
+}
+
+#[test]
+fn register_limits_apply_even_when_the_target_is_first() {
+    let mut rows = String::from("ID\tDepot");
+    for index in 1..=128 {
+        rows.push_str(&format!("\nRA-{index}\tNorth"));
+    }
+    assert_eq!(form(&rows, "RA-1").unwrap()["depot"], Some("North"));
+    rows.push_str("\nRA-129\tSouth");
+    assert!(form(&rows, "RA-1").is_none());
+
+    let mut header = String::from("Record");
+    let mut row = String::from("RA-1");
+    for index in 1..64 {
+        header.push_str(&format!("|Column {index}"));
+        row.push_str("|A");
+    }
+    assert_eq!(
+        form(&format!("{header}\n{row}"), "RA-1").unwrap()["column 63"],
+        Some("A")
+    );
+    assert!(form(&format!("{header}|Next\n{row}|Last"), "RA-1").is_none());
+}
+
+#[test]
 fn compare_complete_cells_without_rounding_or_changing_units() {
     for (printed, claim) in [
         ("East wing", json!("East wing")),

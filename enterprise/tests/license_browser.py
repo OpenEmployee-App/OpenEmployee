@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from playwright.sync_api import expect, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "evaluation"))
-from exercise import Api, database, serving
+from fixture_api import Api, database, serving
 from operator_matrix import Desk, fingerprint
 from operator_terms import LICENSE, Terms
 

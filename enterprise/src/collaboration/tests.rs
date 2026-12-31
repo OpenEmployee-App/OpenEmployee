@@ -393,6 +393,60 @@ async fn prepared_draft(f: &Interview) -> (String, Workbook) {
 
 #[sqlx::test(migrator = "openemployee_store::MIGRATOR")]
 #[ignore = "requires disposable Postgres"]
+async fn an_old_role_approval_cannot_publish_an_ambiguous_interview(pool: sqlx::PgPool) {
+    let f = Interview::new(pool.clone()).await;
+    let (digest, valid) = prepared_draft(&f).await;
+    f.save_fixture(1, valid.clone()).await;
+    f.invite("reviewer").await;
+    let approve = json!({"kind":"review","approve":true,"digest":digest,"note":"Reviewed."});
+    assert_eq!(
+        f.send(&f.member, 1, approve.clone()).await.status(),
+        StatusCode::OK
+    );
+    for duplicate in [true, false] {
+        // Restored snapshots may have a valid role digest and a saved
+        // approval even though the handbook did not have unique topics.
+        let mut restored = valid.clone();
+        let lines = &mut restored.draft.as_mut().unwrap().handbook;
+        if duplicate {
+            let mut conflict = lines[0].clone();
+            conflict.guidance = "Skip the original check.".into();
+            lines.push(conflict);
+        } else {
+            lines.pop();
+        }
+        f.save_fixture(1, restored).await;
+        let editor = f.get(&f.admin).await.json::<Value>().await.unwrap();
+        let reviewer = f.get(&f.member).await.json::<Value>().await.unwrap();
+        let review = f.send(&f.member, 1, approve.clone()).await.status();
+        let publish = f
+            .send(&f.admin, 1, json!({"kind":"publish","digest":digest}))
+            .await
+            .status();
+        assert_eq!(
+            (review, publish),
+            (StatusCode::CONFLICT, StatusCode::CONFLICT)
+        );
+        assert_eq!(editor["readiness"]["review_ready"], false);
+        assert_eq!(editor["can_publish"], false);
+        assert_eq!(reviewer["can_review"], false);
+        assert_eq!(editor["review"]["approved"], 1);
+        assert!(editor["workbook"]["draft"]["handbook"].is_array());
+    }
+    let events: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM role_versions WHERE digest=$1),
+              (SELECT count(*) FROM oe_interview_history WHERE event='approved'),
+              (SELECT count(*) FROM oe_interview_history WHERE event='published')",
+    )
+    .bind(digest)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(events, (0, 1, 0));
+}
+
+#[sqlx::test(migrator = "openemployee_store::MIGRATOR")]
+#[ignore = "requires disposable Postgres"]
 async fn publication_needs_a_current_independent_review_and_never_issues_grants(
     pool: sqlx::PgPool,
 ) {

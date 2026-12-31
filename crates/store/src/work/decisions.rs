@@ -77,6 +77,7 @@ struct Candidate {
     team_id: Uuid,
     mode: String,
     policy_revision: i64,
+    proposal_id: Option<Uuid>,
     digest: Option<String>,
     effect: Option<Value>,
     evidence: Option<Vec<Uuid>>,
@@ -119,6 +120,59 @@ fn parse(value: &str) -> Result<Boundary, Error> {
     })
 }
 
+async fn candidates(
+    tx: &mut Tx<'_>,
+    human: &Human,
+    admin: bool,
+    query: &Query,
+    after: Option<&Boundary>,
+    task: Option<Uuid>,
+) -> Result<Vec<Candidate>, Error> {
+    Ok(sqlx::query_as(include_str!("decisions/candidates.sql"))
+        .bind(human.id)
+        .bind(admin)
+        .bind(query.seat)
+        .bind(query.kind.map(Kind::filter))
+        .bind(FIXTURE_COMPANY)
+        .bind(after.and_then(|a| a.due))
+        .bind(after.map(|a| a.requested))
+        .bind(after.map(|a| a.id))
+        .bind(MAX_CHECKS as i64 + 1)
+        .bind(task)
+        .fetch_all(&mut **tx)
+        .await?)
+}
+
+// Restrict the normal inbox before pagination. An unrelated first page is
+// neither evidence for this event nor a reason to notify a different task.
+pub(crate) async fn matches_alert(
+    tx: &mut Tx<'_>,
+    human: &Human,
+    target: &crate::mobile::OperatorAlertTarget,
+) -> Result<bool, Error> {
+    let admin = current_human(tx, human).await? == "admin";
+    let rows = candidates(
+        tx,
+        human,
+        admin,
+        &Query::default(),
+        None,
+        Some(target.task_id),
+    )
+    .await?;
+    let [row] = rows.as_slice() else {
+        return Ok(false);
+    };
+    if row.task.revision != target.revision
+        || row.task.updated_at != target.requested_at
+        || row.proposal_id != target.proposal_id
+        || row.digest != target.digest
+    {
+        return Ok(false);
+    }
+    Ok(row.visible_kind(tx, human).await? == Some(target.kind))
+}
+
 impl Store {
     pub async fn decisions(&self, human: &Human, query: Query) -> Result<Page, Error> {
         let after = query.after.as_deref().map(parse).transpose()?;
@@ -129,31 +183,12 @@ impl Store {
             .execute(&mut *tx)
             .await?;
         let admin = current_human(&mut tx, human).await? == "admin";
-        let rows: Vec<Candidate> = sqlx::query_as(include_str!("decisions/candidates.sql"))
-            .bind(human.id)
-            .bind(admin)
-            .bind(query.seat)
-            .bind(query.kind.map(Kind::filter))
-            .bind(FIXTURE_COMPANY)
-            .bind(after.as_ref().and_then(|a| a.due))
-            .bind(after.as_ref().map(|a| a.requested))
-            .bind(after.as_ref().map(|a| a.id))
-            .bind(MAX_CHECKS as i64 + 1)
-            .fetch_all(&mut *tx)
-            .await?;
+        let rows = candidates(&mut tx, human, admin, &query, after.as_ref(), None).await?;
         let truncated = rows.len() > MAX_CHECKS;
         let mut items = Vec::new();
         for row in rows.into_iter().take(MAX_CHECKS) {
-            let kind = match row.check(&mut tx, human).await {
-                Ok(kind) => kind,
-                Err(
-                    Error::Denied
-                    | Error::NotFound
-                    | Error::Conflict(_)
-                    | Error::Invalid(_)
-                    | Error::Domain(_),
-                ) => continue,
-                Err(error) => return Err(error),
+            let Some(kind) = row.visible_kind(&mut tx, human).await? else {
+                continue;
             };
             items.push(Item {
                 task_id: row.task.id,
@@ -221,6 +256,20 @@ impl Store {
 }
 
 impl Candidate {
+    async fn visible_kind(&self, tx: &mut Tx<'_>, who: &Human) -> Result<Option<Kind>, Error> {
+        match self.check(tx, who).await {
+            Ok(kind) => Ok(Some(kind)),
+            Err(
+                Error::Denied
+                | Error::NotFound
+                | Error::Conflict(_)
+                | Error::Invalid(_)
+                | Error::Domain(_),
+            ) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
     async fn check(&self, tx: &mut Tx<'_>, who: &Human) -> Result<Kind, Error> {
         let task = &self.task;
         // Skip the expensive source graphs only when the same snapshot proves
@@ -270,11 +319,7 @@ impl Candidate {
             .map_err(|_| Error::Denied)?;
         effect.check()?;
         let base = effect.digest(task.id, task.revision, self.policy_revision);
-        let expected = if self.has_dependencies {
-            task_evidence::effect_digest(tx, task.id, base).await?
-        } else {
-            base
-        };
+        let expected = task_evidence::effect_digest(tx, task.id, &effect, base).await?;
         if !live::inverse::visible(tx, who, self.team_id, task, &effect).await? {
             return Err(Error::Denied);
         }

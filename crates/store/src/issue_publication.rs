@@ -493,9 +493,13 @@ async fn stage(
     };
     let effect = effect.ok_or(Error::Invalid("issue title or body"))?;
     operation(tx, &effect).await?;
-    let digest =
-        crate::task_evidence::effect_digest(tx, task, effect.digest(task, row.revision, policy))
-            .await?;
+    let digest = crate::task_evidence::effect_digest(
+        tx,
+        task,
+        &effect,
+        effect.digest(task, row.revision, policy),
+    )
+    .await?;
     sqlx::query(
         "INSERT INTO proposals(id,task_id,revision,policy_revision,digest,effect,state)
              VALUES ($1,$2,$3,$4,$5,$6,'proposed')",
@@ -823,27 +827,29 @@ pub(crate) async fn check(
     } else if automatic && !ordinary_allowed(tx, task, seat, &effect.capability).await? {
         return Err(Error::Denied);
     }
+    // Staging binds the source and resolved destination for chat assignments.
+    // Recompute that same binding for review, dispatch and read-only recovery.
+    let expected = crate::task_evidence::effect_digest(
+        tx,
+        task,
+        effect,
+        effect.digest(task, revision, policy),
+    )
+    .await?;
+    if digest != expected {
+        return Err(Error::Denied);
+    }
     if jira_create::provider(&effect.capability).is_some() {
-        if digest != effect.digest(task, revision, policy)
-            || effect.arguments.get("label") != Some(&json!(jira_create::label(id)))
-        {
+        if effect.arguments.get("label") != Some(&json!(jira_create::label(id))) {
             return Err(Error::Denied);
         }
         return jira::check(tx, task, seat, effect).await;
     }
     if effect.capability == linear_create::CAPABILITY {
-        return linear::check(
-            tx,
-            task,
-            seat,
-            effect,
-            digest == effect.digest(task, revision, policy),
-        )
-        .await;
+        return linear::check(tx, task, seat, effect).await;
     }
     let choices = destinations(tx, seat, automatic).await?;
     if !issue_create::valid(effect, id)
-        || digest != effect.digest(task, revision, policy)
         || (automatic && choices.len() != 1)
         || !choices.iter().any(|d| {
             d.connection == effect.target.connection

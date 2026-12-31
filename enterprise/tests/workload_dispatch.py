@@ -14,7 +14,7 @@ from uuid import uuid4
 
 from installed_recovery import LICENSE, Terms
 from activity_recovery import sql
-from exercise import Api, database, serving
+from fixture_api import Api, database, serving
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = "enterprise/workload-bindings"

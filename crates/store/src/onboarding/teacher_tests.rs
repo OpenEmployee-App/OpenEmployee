@@ -126,6 +126,62 @@ async fn a_teacher_can_complete_a_populated_148_interview_without_a_model(pool: 
          (SELECT count(*) FROM model_calls),(SELECT count(*) FROM role_versions)")
         .fetch_one(&pool).await.unwrap();
     assert_eq!(counts, (1, 0, 0));
+
+    // An older manual correction could preserve a repeated topic.
+    let mut tx = pool.begin().await.unwrap();
+    let mut legacy = locked(&mut tx, &editor, id).await.unwrap();
+    let prior = legacy.state.draft.as_mut().unwrap();
+    prior.handbook.push(prior.handbook[0].clone());
+    prior
+        .gaps
+        .push("Confirm the second escalation channel.".into());
+    save(
+        &mut tx,
+        &editor,
+        &mut legacy,
+        Uuid::new_v4(),
+        "correct",
+        None,
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(legacy.state.readiness()["redraft_required"], true);
+    let repair = version(legacy.revision);
+    let mut replacement = input(repair);
+    replacement["gaps"] = json!(["Check holiday coverage."]);
+    let fixed = submit(&editor, replacement.clone()).await.unwrap();
+    assert_eq!(fixed.state.readiness()["review_ready"], true);
+    assert!(fixed.state.readiness().get("redraft_required").is_none());
+    assert_eq!(
+        fixed.state.teacher_draft_revision,
+        Some(legacy.revision + 1)
+    );
+    let draft = fixed.state.draft.as_ref().unwrap();
+    assert_eq!(draft.handbook.len(), 11);
+    assert_eq!(
+        draft.gaps,
+        [
+            "Confirm who handles weekend escalations.",
+            "Confirm the second escalation channel.",
+            "Check holiday coverage."
+        ]
+    );
+    assert!(submit(&editor, replacement).await.is_err());
+    assert!(
+        submit(&editor, input(version(fixed.revision)))
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM model_calls")
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(sqlx::query_scalar::<_,i32>("SELECT jsonb_array_length(state #> '{draft,handbook}') FROM onboarding_revisions WHERE session_id=$1 AND revision=$2")
+        .bind(id).bind(legacy.revision).fetch_one(&pool).await.unwrap(),12);
     assert!(
         sqlx::query(
             "UPDATE onboarding_revisions SET change_kind='draft' WHERE change_kind='teacher_draft'"

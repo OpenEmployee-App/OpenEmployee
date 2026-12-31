@@ -16,7 +16,7 @@ from uuid import UUID, uuid4
 from playwright.sync_api import expect, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "evaluation"))
-from exercise import Api, RequestFailure
+from fixture_api import Api, RequestFailure
 from passkeys import https
 from supervision import fixture
 

@@ -243,6 +243,20 @@ pub struct OnboardingDraft {
 }
 
 impl OnboardingDraft {
+    /// Old interviews may predate topic uniqueness checks. Validate the
+    /// typed draft on use, never the titles of manually edited seat books.
+    pub fn check_handbook_topics(&self) -> Result<(), Error> {
+        let topics: BTreeSet<_> = self.handbook.iter().map(|entry| entry.topic).collect();
+        if topics.len() != self.handbook.len()
+            || topics != ROUNDS.into_iter().flatten().copied().collect()
+        {
+            return Err(Error::Conflict(
+                "This draft has missing or repeated handbook topics. Generate a different draft from the saved interview answers.",
+            ));
+        }
+        Ok(())
+    }
+
     pub fn exercise_digest(&self) -> String {
         sha256(&canonical_json(
             &json!({"role":self.role.digest(),"handbook":self.handbook,"scenarios":self.scenarios}),
@@ -327,6 +341,7 @@ impl Workbook {
             .draft
             .clone()
             .ok_or(Error::Conflict("draft a role first"))?;
+        draft.check_handbook_topics()?;
         let line = draft
             .handbook
             .get_mut(entry)
@@ -376,15 +391,23 @@ impl Workbook {
             .flatten()
             .filter(|t| !self.decisions.contains_key(*t))
             .collect();
-        json!({
+        let needs_redraft = self
+            .draft
+            .as_ref()
+            .is_some_and(|draft| draft.check_handbook_topics().is_err());
+        let mut report = json!({
             "unresolved":unresolved,
             "gaps":self.draft.as_ref().map(|d| &d.gaps),
-            "review_ready":self.draft.is_some() && unresolved.is_empty(),
+            "review_ready":self.draft.is_some() && unresolved.is_empty() && !needs_redraft,
             "draft_digest":self.draft.as_ref().map(|d|d.role.digest()),
             "exercise_digest":self.draft.as_ref().map(OnboardingDraft::exercise_digest),
             "practice":self.practice(),
             "checks_required":["human_review","role_publication","verified_replay","model_and_grants","seat_owner_activation"]
-        })
+        });
+        if needs_redraft {
+            report["redraft_required"] = json!(true);
+        }
+        report
     }
 
     pub fn references(&self) -> BTreeSet<String> {
@@ -508,7 +531,6 @@ impl Workbook {
                     .iter()
                     .map(|test| test.duty.as_str())
                     .collect();
-                let topics: BTreeSet<_> = draft.handbook.iter().map(|entry| entry.topic).collect();
                 if !draft.role.tool_modules.is_empty()
                     || !draft.role.browser_guides.is_empty()
                     || draft.role.discovery.is_some()
@@ -519,8 +541,7 @@ impl Workbook {
                     || draft.scenarios.iter().any(|t| {
                         !valid_id(&t.duty) || !text(&t.situation, 1600) || !text(&t.expected, 1600)
                     })
-                    || draft.handbook.len() > 40
-                    || topics != self.decisions.keys().copied().collect()
+                    || draft.check_handbook_topics().is_err()
                     || draft
                         .handbook
                         .iter()
@@ -541,6 +562,7 @@ impl Workbook {
                     .draft
                     .as_ref()
                     .ok_or(Error::Invalid("draft exercise"))?;
+                draft.check_handbook_topics()?;
                 predictions.sort_by_key(|p| p.case);
                 let has_work = predictions.iter().any(|p| p.work.is_some());
                 if predictions.len() != draft.scenarios.len()

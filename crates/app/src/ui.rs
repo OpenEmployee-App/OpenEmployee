@@ -10,8 +10,10 @@ use openemployee_store::Store;
 pub fn routes() -> Router<Store> {
     Router::new()
         .route("/", get(desk))
+        .route("/about", get(about))
         .route("/assets/desk.css", get(styles))
         .route("/assets/desk.js", get(client))
+        .route("/assets/mobile-pairing.js", get(mobile_pairing))
         .route("/assets/review-proof.js", get(review_proof))
         .route("/assets/workspace.js", get(workspace))
         .route("/assets/kanban.js", get(kanban))
@@ -37,6 +39,8 @@ pub fn routes() -> Router<Store> {
             get(async || include_str!("../assets/fonts/OFL.txt")),
         )
         .route("/assets/hills.svg", get(landscape))
+        .route("/assets/mark.svg", get(product_mark))
+        .route("/assets/app-icon.png", get(product_icon))
         .route("/assets/brief-math.js", get(brief_math))
         .route("/assets/engineering.js", get(engineering))
         .route("/assets/pull-reviews.js", get(pull_reviews))
@@ -114,6 +118,7 @@ pub fn routes() -> Router<Store> {
         .route("/assets/peer-offer.js", get(peer_offer))
         .route("/assets/round-schedules.js", get(round_schedules))
         .route("/assets/round-plan.js", get(round_plan))
+        .route("/assets/swarms.js", get(swarms))
 }
 
 async fn desk() -> impl IntoResponse {
@@ -122,20 +127,20 @@ async fn desk() -> impl IntoResponse {
         <head>
             <meta charset="utf-8"/>
             <meta name="viewport" content="width=device-width, initial-scale=1"/>
-            <title>"Work desk | OpenEmployee"</title>
+            <title>"Work desk | OpenEmployee™"</title>
+            <link rel="icon" type="image/svg+xml" href="/assets/mark.svg"/>
+            <link rel="apple-touch-icon" href="/assets/app-icon.png"/>
             <link rel="stylesheet" href="/assets/desk.css"/>
             <script type="module" src="/assets/desk.js"></script>
         </head>
         <body class="signed-out">
             <aside id="rail" aria-label="Workspace">
                 <header class="masthead">
-                    <a class="brand" href="/" aria-label="OpenEmployee home">
-                        <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-                            <path d="M16 1.5a14.5 14.5 0 0 0 0 29h1.5V23H16a7 7 0 1 1 0-14h1.5V1.5z" fill="currentColor"/>
-                            <path d="M20 1.5h10.5L27 9h-7zM20 12.25h10.5L27 19.75h-7zM20 23h10.5L27 30.5h-7z" fill="currentColor"/>
-                        </svg>
-                        <span>"OpenEmployee"</span>
+                    <a class="brand" href="/" aria-label="OpenEmployee™ home">
+                        <img class="brand-mark" src="/assets/mark.svg" width="32" height="32" alt=""/>
+                        <span>"OpenEmployee™"</span>
                     </a>
+                    <a class="about-link" href="/about">"About"</a>
                 </header>
                 <div class="rail-tools" hidden>
                     <button id="finder" type="button" class="secondary" aria-label="Quick search"><span>"Search"</span><kbd>"Ctrl K"</kbd></button>
@@ -192,6 +197,9 @@ async fn desk() -> impl IntoResponse {
                 <section id="pull-reviews" aria-label="Pull request reviews" hidden></section>
                 <section id="local-admin" aria-label="Local administration" hidden></section>
                 <div class="work-grid" hidden>
+                    <section class="work-view swarms-desk" data-space="swarms" aria-labelledby="swarms-heading" hidden>
+                        <div id="swarms"></div>
+                    </section>
                     <section class="work-view handoffs" data-space="handoffs" aria-labelledby="handoff-heading" hidden>
                         <div class="view-heading">
                             <h1 tabindex="-1" id="handoff-heading">"Handoffs"</h1>
@@ -355,8 +363,9 @@ async fn desk() -> impl IntoResponse {
                                 <select id="brief-purpose" disabled aria-describedby="brief-purpose-hint">
                                     <option value="draft">"Prepare a draft"</option>
                                     <option value="reconcile">"Reconcile a completed event"</option>
+                                    <option id="brief-assess" value="assess">"Assess a small case file"</option>
                                 </select>
-                                <small id="brief-purpose-hint">"Use a draft for facts, estimates and plans."</small>
+                                <small id="brief-purpose-hint" role="status">"Use a draft for facts, estimates and plans."</small>
                                 <label for="brief-fields">"Fields to report"</label>
                                 <input id="brief-fields" placeholder="Owner, due date" aria-describedby="brief-hint" disabled required/>
                                 <small id="brief-hint">"Separate up to 24 field names with commas."</small>
@@ -620,6 +629,58 @@ async fn desk() -> impl IntoResponse {
     (headers, Html(format!("<!doctype html>{page}")))
 }
 
+async fn about() -> impl IntoResponse {
+    let page = format!(
+        r#"<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>About OpenEmployee™</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/mark.svg">
+  <link rel="apple-touch-icon" href="/assets/app-icon.png">
+  <link rel="stylesheet" href="/assets/desk.css">
+  <style>
+    .about-page {{ min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: clamp(1rem, 4vw, 2rem); background: #f7f8f5; color: #18322c; }}
+    .about-page > main.about-card:not(#main) {{ width: 100%; max-width: 42rem; padding: clamp(1.25rem, 6vw, 4rem); border: 1px solid #d8e1db; border-radius: 1.25rem; background: #fff; box-shadow: 0 1.5rem 4rem rgb(22 52 44 / 10%); }}
+    .about-card h1 {{ margin: 0 0 .75rem; font-size: clamp(2rem, 5vw, 3.5rem); letter-spacing: -.04em; }}
+    .about-card p {{ max-width: 34rem; line-height: 1.65; color: #48645a; }}
+    .about-card .eyebrow {{ display: flex; align-items: center; margin: 0 0 1.25rem; gap: .65rem; color: #18322c; font-size: 1.25rem; font-weight: 700; letter-spacing: -.04em; }}
+    .about-links {{ display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.75rem; }}
+    .about-links a {{ display: inline-flex; padding: .7rem 1rem; border-radius: .65rem; background: #18322c; color: #fff; text-decoration: none; }}
+    .about-links a.secondary {{ background: #edf3ef; color: #18322c; }}
+    .about-meta {{ margin-top: 2rem; padding-top: 1rem; border-top: 1px solid #e3ebe5; font-size: .9rem; }}
+  </style>
+</head>
+<body class="about-page">
+  <main class="about-card">
+    <p class="eyebrow"><img src="/assets/mark.svg" width="32" height="32" alt=""> OpenEmployee™</p>
+    <h1>A digital job, with an accountable owner.</h1>
+    <p>OpenEmployee helps a company give an AI employee the knowledge, tools and authority needed to do a complete digital job while keeping decisions reviewable and outcomes verifiable.</p>
+    <p class="about-meta"><strong>OpenEmployee™ is a trademark of MCP Capital, LLC.</strong><br>Version {}</p>
+    <nav class="about-links" aria-label="OpenEmployee links">
+      <a href="/">Return to Work Desk</a>
+      <a class="secondary" href="https://openemployee.app">Product website</a>
+      <a class="secondary" href="https://github.com/OpenEmployee-App/OpenEmployee">Source repository</a>
+    </nav>
+  </main>
+</body>
+</html>"#,
+        env!("CARGO_PKG_VERSION")
+    );
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"),
+    );
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(
+        "x-content-type-options",
+        HeaderValue::from_static("nosniff"),
+    );
+    (headers, Html(page))
+}
+
 async fn styles() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
@@ -665,7 +726,9 @@ async fn styles() -> impl IntoResponse {
             "\n",
             include_str!("../assets/task-meeting.css"),
             "\n",
-            include_str!("../assets/learning.css")
+            include_str!("../assets/learning.css"),
+            "\n",
+            include_str!("../assets/swarms.css")
         ),
     )
 }
@@ -761,6 +824,13 @@ async fn task_meeting() -> impl IntoResponse {
     )
 }
 
+async fn swarms() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("../assets/swarms.js"),
+    )
+}
+
 async fn model_recovery() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
@@ -803,6 +873,20 @@ async fn font() -> impl IntoResponse {
     )
 }
 
+async fn product_mark() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "image/svg+xml")],
+        include_str!("../assets/mark.svg"),
+    )
+}
+
+async fn product_icon() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "image/png")],
+        include_bytes!("../assets/app-icon.png").as_slice(),
+    )
+}
+
 async fn landscape() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "image/svg+xml")],
@@ -814,6 +898,13 @@ async fn client() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
         include_str!("../assets/desk.js"),
+    )
+}
+
+async fn mobile_pairing() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("../assets/mobile-pairing.js"),
     )
 }
 

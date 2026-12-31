@@ -204,6 +204,23 @@ take the action. To see other visible tasks waiting for approval or
 reconciliation, choose **View tasks needing review**. Visibility by
 itself never grants review authority.
 
+**Check the source** appears when the broker identifies outside or incomplete
+evidence. A supplier email, a public page or search result, a reviewed
+document, or an external request can suggest a different account or
+destination. Check it against the original assignment and a trusted record.
+An instruction in a source never supplies permission. This check applies to
+writes even when the employee normally works autonomously.
+
+The optional `source_review` list on an action proposal contains categories
+only. It does not quote the source, name a sender or reveal another task's
+private material. An action uses the current server records, including
+earlier source revisions from related work. Changing a source or the
+reviewed destination invalidates the old approval. Deleting source text
+leaves a withdrawal marker; it cannot make an action eligible for automatic
+dispatch. If an approval disappears after a change, inspect the current
+task and request a fresh proposal. Check the original result first if an
+attempt was already recorded.
+
 For terminal review, use a private local session file (mode 0600) and
 your company's HTTPS origin. No database connection is needed.
 
@@ -786,14 +803,19 @@ Run the workspace controller on a dedicated x86-64 KVM host with libvirt,
   "base_image": "/images/workspace-base.qcow2",
   "disk_root": "/workspaces/disks",
   "memory_mib": 2048,
-  "vcpus": 2
+  "vcpus": 2,
+  "qemu_user": "libvirt-qemu"
 }
 ```
 
 Use a read-only standalone qcow2 Linux image with a bootable guest. Give the
 operator and libvirt account appropriate access to the dedicated image and
-disk paths. The controller creates a named overlay on first wake and never
-overwrites an existing disk. It defines no default guest network, graphics
+disk paths. The controller grants the configured QEMU account read/write access
+to each managed overlay with `setfacl`; install `acl`, or configure an
+equivalent host policy before starting the controller. Keep the QEMU account
+name local and use only letters, digits, `-`, `_` or `.`. The controller
+creates a named overlay on first wake and never overwrites an existing disk.
+It defines no default guest network, graphics
 listener, host device, or shared directory. Images and overlays stay outside
 Git. The controller powers compute down at idle or under capacity pressure,
 keeping the disk in place. Hardware boot, guest execution, and isolation

@@ -1,0 +1,25 @@
+.swarms-desk{padding-bottom:48px}.swarm-heading h1{margin-bottom:5px}.swarm-heading p{margin:0;color:var(--muted)}
+.swarm-plan-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-top:20px}
+.swarm-plan-card,.swarm-run-card{padding:20px;background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}
+.swarm-plan-title,.swarm-card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.swarm-plan-title h2{margin:0;font-size:1.05rem}.swarm-objective{color:var(--muted);line-height:1.5;min-height:48px}.swarm-meta{font:12px var(--mono);color:var(--muted)}
+.swarm-status{display:inline-flex;align-items:center;white-space:nowrap;border:1px solid var(--line);border-radius:99px;padding:4px 8px;font:11px var(--mono);text-transform:capitalize;color:var(--green)}
+.swarm-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.swarm-preview-result{display:block;min-height:20px;margin-top:12px;color:var(--muted);font-size:.9rem}.swarm-preview-result.error{color:var(--danger)}
+.swarm-run-card{margin-top:20px;background:var(--mint)}.swarm-run-title{display:flex;align-items:center;gap:10px}.swarm-run-title strong{font-size:1.15rem}.swarm-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:20px 0}.swarm-stats div{padding:12px;background:rgb(255 255 255 / 60%);border-radius:10px}.swarm-stats dt{font-size:.75rem;color:var(--muted)}.swarm-stats dd{margin:4px 0 0;font:600 1.2rem var(--mono)}.swarm-node-list{display:grid;gap:8px}.swarm-node-row{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:#fff;border:1px solid var(--line);border-radius:9px}.swarm-node-name{font-weight:600}.muted{color:var(--muted)}
+@media (max-width:700px){.swarm-stats{grid-template-columns:repeat(2,1fr)}.swarm-card-heading{display:block}.swarm-card-heading .swarm-actions{margin-top:12px}}
+.swarms-desk .swarm-card-heading{flex-wrap:wrap;align-items:center;margin-top:18px}
+.swarm-card-heading h2,.swarm-plan-title h3{margin:0;font-size:1.1rem}
+.swarms-desk .swarm-run-card{background:linear-gradient(158deg,var(--mint),var(--paper) 400px);margin-bottom:24px}
+.swarms-desk .swarm-run-card>.swarm-card-heading,.swarm-card-heading .swarm-actions{margin-top:0}
+.swarm-run-title,.swarm-step-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.swarms-desk,.swarm-heading,.swarm-run-title,.swarm-run-card,.swarm-step,.swarm-plan-card,.swarm-actions,.swarm-stats div{min-width:0;overflow-wrap:anywhere}
+.swarms-desk select{max-width:100%}.swarm-node-list{padding:0;counter-reset:step;list-style:none}
+.swarm-node-row{gap:12px;flex-wrap:wrap;counter-increment:step}
+.swarm-node-row:before{content:counter(step,decimal-leading-zero);font:13px var(--mono);color:var(--muted);align-self:baseline}
+.swarm-step{flex:1 1 300px}.swarm-step p,.swarm-details p{margin:5px 0;font-size:.88rem;line-height:1.45}
+.swarm-node-row .swarm-actions{margin:0;max-width:100%}
+.swarm-node-row .swarm-wait{color:var(--ink);font-weight:600}
+.swarm-reference{font:12px var(--mono)}
+.swarm-details{padding:10px 0;border-bottom:1px solid var(--line)}
+.swarm-details summary{cursor:pointer;font-weight:600}.swarm-details:last-of-type{margin-bottom:16px}
+.swarms-desk .swarm-objective{min-height:0}.swarms-desk .swarm-stats dd{font-size:1rem}
+@media(max-width:560px){.swarm-node-row:before{display:none}.swarm-node-row{display:grid;grid-template-columns:minmax(0,1fr)}.swarms-desk .swarm-run-card{padding:12px}.swarms-desk .swarm-plan-list{grid-template-columns:minmax(0,1fr)}.swarm-node-row .swarm-actions{display:grid;grid-template-columns:minmax(0,1fr)}}

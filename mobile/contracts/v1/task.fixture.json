@@ -1,0 +1,10 @@
+{
+  "task":{"id":"cc75b644-c96c-4a94-a443-fbe8918b3bc4","seat_id":"ef266899-be9b-4f5b-9d3e-b7946f756208","title":"Match the March statement","state":"waiting_approval","revision":4,"created_at":"2026-12-28T10:00:00Z","updated_at":"2026-12-29T14:00:00Z"},
+  "instructions":"Verify the payment reference.",
+  "review":{"status":"pending","task_id":"cc75b644-c96c-4a94-a443-fbe8918b3bc4","proposal_id":"96d5af50-f87d-4447-a4aa-b0be7d1e8586","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","connection_label":"Test ledger","effect":{"capability":"billing.reconcile","target":{"connection":"52c5ca14-96c7-4612-ac92-bca4c098b788","resource":"invoice-42"},"arguments":{"status":"matched","amount":345.88}}},
+  "receipts":[{"id":"45e890f5-a11d-4e54-b9a2-748d89aeb871","verified":true,"recorded_at":"2026-12-29T14:00:00Z"}],
+  "can_review":true,
+  "outcome":null,
+  "shared_result":null,
+  "wait":null
+}

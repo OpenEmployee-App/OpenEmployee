@@ -220,7 +220,11 @@ pub async fn run(store: &Store) -> anyhow::Result<Value> {
 #[cfg(all(
     test,
     not(feature = "ci-test-jobs"),
-    not(feature = "ci-test-rest-knowledge")
+    not(feature = "ci-test-rest-platform"),
+    any(
+        not(feature = "ci-test-rest-knowledge"),
+        feature = "ci-test-rest-workflows"
+    )
 ))]
 mod tests {
     #[sqlx::test(migrator = "openemployee_store::MIGRATOR")]

@@ -7,6 +7,7 @@ import pwd
 import re
 import resource
 import shlex
+import signal
 import subprocess
 import sys
 import tarfile
@@ -20,7 +21,12 @@ import zipfile
 ARCHIVE = "embedded-postgres-binaries-linux-amd64"
 URL = f"https://repo.maven.apache.org/maven2/io/zonky/test/postgres/{ARCHIVE}/16.12.0/{ARCHIVE}-16.12.0.jar"
 SHA256 = "74c257ff432e96f0b08015bb146fbeb9cc9a1a73b3538094d6dbc91e54c86b42"
-APP_TEST_FEATURES = ("ci-test-jobs", "ci-test-rest-knowledge", "ci-test-rest-other")
+APP_TEST_FEATURES = (
+    "ci-test-jobs",
+    "ci-test-rest-knowledge",
+    "ci-test-rest-platform",
+    "ci-test-rest-workflows",
+)
 
 
 def install(root):
@@ -84,25 +90,35 @@ def _run_build(command):
 
 def _workspace_test_commands(command):
     """Split Core app tests while leaving the default contributor harness intact."""
-    excluded = set()
-    for index, argument in enumerate(command):
-        if argument == "--exclude" and index + 1 < len(command):
-            excluded.add(command[index + 1])
-        elif argument.startswith("--exclude="):
-            excluded.add(argument.split("=", 1)[1])
-    if "--workspace" not in command or "openemployee" in excluded:
+    boundary = command.index("--") if "--" in command else len(command)
+    if "--workspace" not in command[:boundary]:
         return [command]
+    # --exclude is legal only on the workspace invocation. The harness
+    # arguments after -- must reach every test process unchanged.
+    app = []
+    args = iter(command[:boundary])
+    for argument in args:
+        if argument == "--workspace":
+            continue
+        if argument == "--exclude" or argument.startswith("--exclude="):
+            name = next(args, None) if argument == "--exclude" else argument.split("=", 1)[1]
+            if not name or name == "openemployee":
+                return [command]
+            continue
+        app.append(argument)
+    app.extend(command[boundary:])
     workspace = command.copy()
     pos = workspace.index("--workspace")
     workspace[pos + 1:pos + 1] = ["--exclude", "openemployee"]
-    app = command.copy()
-    app.remove("--workspace")
     pos = app.index("test") + 1
+    # Filtering the test harness with --lib otherwise drops binaries
+    # and every integration target from both compilation and execution.
+    integration = app[:pos] + ["-p", "openemployee", "--bins", "--test", "*"] + app[pos:]
     app[pos:pos] = ["-p", "openemployee", "--lib"]
     return [workspace] + [
         app[:pos + 3] + ["--features", feature] + app[pos + 3:]
         for feature in APP_TEST_FEATURES
-    ]
+    ] + [integration]
 
 
 def build_workspace_tests():
@@ -115,11 +131,37 @@ def build_workspace_tests():
     return 0
 
 
+def lint_app_tests():
+    for feature in APP_TEST_FEATURES:
+        before = oom_kills()
+        result = subprocess.run([
+            "cargo", "clippy", "--locked", "--package", "openemployee", "--all-targets",
+            "--features", feature, "--jobs", "1", "--", "-D", "warnings",
+        ])
+        report_usage(before)
+        if result.returncode:
+            return result.returncode
+    return 0
+
+
 def execute(command, url):
     for sliced in _workspace_test_commands(command):
         before = oom_kills()
-        result = subprocess.run(sliced, env=dict(os.environ, DATABASE_URL=url))
+        # Cargo can be killed independently of the test process. Its inherited
+        # output pipe stays open until the last writer exits. Drain it before
+        # tearing down the private PostgreSQL socket, even on a launcher failure.
+        with subprocess.Popen(
+            sliced, env=dict(os.environ, DATABASE_URL=url),
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        ) as result:
+            while chunk := result.stdout.read1(65536):
+                sys.stdout.buffer.write(chunk)
+                sys.stdout.buffer.flush()
         report_usage(before)
+        if result.returncode < 0:
+            signum = -result.returncode
+            print(f"CI launcher terminated by {signal.strsignal(signum)} (signal {signum})", flush=True)
+            return 128 + signum
         if result.returncode:
             return result.returncode
     return 0
@@ -130,6 +172,8 @@ def run(command):
         raise SystemExit("Expected a test command")
     if command == ["--build-workspace-tests"]:
         return build_workspace_tests()
+    if command == ["--lint-app-tests"]:
+        return lint_app_tests()
     # RUNNER_TEMP can be a Windows bind mount longer than a Unix socket
     # path and cannot reliably enforce PostgreSQL's directory permissions.
     with tempfile.TemporaryDirectory(prefix="oe-pg-") as scratch:
@@ -153,7 +197,9 @@ def run(command):
             "--encoding=UTF8", "--auth-local=trust", "--auth-host=reject",
         ], stdout=subprocess.DEVNULL, **server)
         ctl = [root / "bin/pg_ctl", "-D", data, "-w"]
-        options = shlex.join(["-c", "listen_addresses=", "-k", str(service)])
+        # Serial, short-lived fixtures share the runner with the Rust toolchain.
+        options = shlex.join(["-c", "listen_addresses=", "-k", str(service),
+                             "-c", "shared_buffers=32MB", "-c", "wal_buffers=1MB"])
         try:
             subprocess.run([*ctl, "start", "-l", log, "-o", options], **server)
         except subprocess.CalledProcessError:

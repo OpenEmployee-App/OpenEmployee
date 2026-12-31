@@ -27,7 +27,7 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from playwright.sync_api import expect, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "evaluation"))
-from exercise import Api, database, serving
+from fixture_api import Api, database, serving
 from supervision import fixture
 
 

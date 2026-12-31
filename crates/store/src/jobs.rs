@@ -47,6 +47,16 @@ pub(crate) struct TaskLock {
 }
 
 pub(crate) async fn lock_task(tx: &mut Tx<'_>, task: Uuid) -> Result<TaskLock, Error> {
+    lock_task_row(tx, task, false).await
+}
+
+pub(crate) async fn lock_readback_task(tx: &mut Tx<'_>, task: Uuid) -> Result<TaskLock, Error> {
+    // A demotion expires peer authority and refreshes the task's source fence.
+    // Its foreign key needs KEY SHARE while reconciliation waits for the grant.
+    lock_task_row(tx, task, true).await
+}
+
+async fn lock_task_row(tx: &mut Tx<'_>, task: Uuid, readback: bool) -> Result<TaskLock, Error> {
     let seat: Uuid = sqlx::query_scalar("SELECT seat_id FROM tasks WHERE id=$1")
         .bind(task)
         .fetch_optional(&mut **tx)
@@ -56,15 +66,19 @@ pub(crate) async fn lock_task(tx: &mut Tx<'_>, task: Uuid) -> Result<TaskLock, E
         .bind(seat)
         .execute(&mut **tx)
         .await?;
-    sqlx::query_as(
+    let query = if readback {
         "SELECT t.id,t.seat_id,s.team_id,t.requester_id,t.revision,t.state FROM tasks t
-         JOIN seats s ON s.id=t.seat_id WHERE t.id=$1 AND s.id=$2 FOR UPDATE OF t",
-    )
-    .bind(task)
-    .bind(seat)
-    .fetch_optional(&mut **tx)
-    .await?
-    .ok_or(Error::Conflict("task ownership changed"))
+         JOIN seats s ON s.id=t.seat_id WHERE t.id=$1 AND s.id=$2 FOR NO KEY UPDATE OF t"
+    } else {
+        "SELECT t.id,t.seat_id,s.team_id,t.requester_id,t.revision,t.state FROM tasks t
+         JOIN seats s ON s.id=t.seat_id WHERE t.id=$1 AND s.id=$2 FOR UPDATE OF t"
+    };
+    sqlx::query_as(query)
+        .bind(task)
+        .bind(seat)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or(Error::Conflict("task ownership changed"))
 }
 
 // Publication and sharing remain consequences after expiry or withdrawal.
@@ -261,6 +275,30 @@ impl Store {
         shared_result: Option<&str>,
         file: Option<&crate::result_files::Selection>,
     ) -> Result<(), Error> {
+        self.verify_outcome_from(human, None, task, revision, shared_result, file)
+            .await
+    }
+
+    pub async fn verify_mobile_outcome(
+        &self,
+        human: &Human,
+        device: Uuid,
+        task: Uuid,
+        revision: i64,
+    ) -> Result<(), Error> {
+        self.verify_outcome_from(human, Some(device), task, revision, None, None)
+            .await
+    }
+
+    async fn verify_outcome_from(
+        &self,
+        human: &Human,
+        device: Option<Uuid>,
+        task: Uuid,
+        revision: i64,
+        shared_result: Option<&str>,
+        file: Option<&crate::result_files::Selection>,
+    ) -> Result<(), Error> {
         if shared_result.is_some() && file.is_some() {
             return Err(Error::Invalid("choose a file or a text result"));
         }
@@ -315,6 +353,10 @@ impl Store {
         .await?;
         if let Some(file) = file {
             crate::result_files::record(&mut tx, human, &item, file).await?;
+        }
+        if let Some(device) = device {
+            crate::mobile::current_supervisor(&mut tx, human, item.seat_id).await?;
+            crate::mobile::current_device(&mut tx, human, device).await?;
         }
         tx.commit().await?;
         Ok(())
@@ -547,18 +589,38 @@ impl Store {
         expected_revision: Option<i64>,
     ) -> Result<(), Error> {
         let mut tx = self.pool.begin().await?;
-        current_human(&mut tx, human).await?;
+        Self::set_seat_pause_in(&mut tx, human, seat, paused, expected_revision).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    pub(crate) async fn set_seat_pause_in(
+        tx: &mut Tx<'_>,
+        human: &Human,
+        seat: Uuid,
+        paused: bool,
+        expected_revision: Option<i64>,
+    ) -> Result<(), Error> {
+        let kind = current_human(tx, human).await?;
         let (team, release_pending, revision, enabled): (Uuid, bool, i64, bool) = sqlx::query_as(
             "SELECT s.team_id,s.release_pending,s.control_revision,p.enabled
                 FROM seats s JOIN principals p ON p.id=s.principal_id
                 WHERE s.id=$1 FOR UPDATE OF s FOR SHARE OF p",
         )
         .bind(seat)
-        .fetch_optional(&mut *tx)
+        .fetch_optional(&mut **tx)
         .await?
         .ok_or(Error::NotFound)?;
-        if !can_review(&mut tx, human.id, team).await? {
-            return Err(Error::Denied);
+        if kind != "admin" {
+            sqlx::query(
+                "SELECT 1 FROM memberships WHERE team_id=$1 AND principal_id=$2
+                AND role IN ('owner','reviewer') FOR SHARE",
+            )
+            .bind(team)
+            .bind(human.id)
+            .fetch_optional(&mut **tx)
+            .await?
+            .ok_or(Error::Denied)?;
         }
         if !enabled {
             return Err(Error::Conflict("this AI employee is disabled"));
@@ -574,18 +636,18 @@ impl Store {
         sqlx::query("UPDATE seats SET paused=$2 WHERE id=$1")
             .bind(seat)
             .bind(paused)
-            .execute(&mut *tx)
+            .execute(&mut **tx)
             .await?;
         if paused {
             // Resuming must not revive a study reservation or an in-flight reply.
-            crate::study::interrupt(&mut tx, seat).await?;
+            crate::study::interrupt(tx, seat).await?;
             sqlx::query("UPDATE leases SET expires_at=clock_timestamp() WHERE seat_id=$1")
                 .bind(seat)
-                .execute(&mut *tx)
+                .execute(&mut **tx)
                 .await?;
         }
         log(
-            &mut tx,
+            tx,
             human.id,
             None,
             if paused {
@@ -596,7 +658,7 @@ impl Store {
             json!({"seat_id":seat}),
         )
         .await?;
-        tx.commit().await?;
+        current_human(tx, human).await?;
         Ok(())
     }
 

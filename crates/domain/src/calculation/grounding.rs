@@ -75,11 +75,52 @@ fn before_mark(mut left: &str) -> &str {
     }
 }
 
+// A tax basis following a scaled dollar amount inside running prose
+// distinguishes an explanatory aside from an accounting debit.
+fn tax_aside(before: &str, token: &Number, after: &str) -> bool {
+    let before = if token.raw.starts_with('$') {
+        before
+    } else if let Some(left) = before.strip_suffix(space).and_then(|s| s.strip_suffix('$')) {
+        left
+    } else {
+        return false;
+    };
+    let Some(prefix) = before.trim_end_matches(space).strip_suffix('(') else {
+        return false;
+    };
+    if !prefix.ends_with(space)
+        || !prefix
+            .trim_end_matches(space)
+            .ends_with(char::is_alphabetic)
+        || token.raw.contains(['%', '+', '-', '(', ')'])
+    {
+        return false;
+    }
+    let Some((description, rest)) = after.split_once(')') else {
+        return false;
+    };
+    if description.len() > 48
+        || description.contains(['\n', '\r', '\t'])
+        || !(rest.is_empty() || rest.starts_with([' ', '.', ',', ';', '\n', '\r']))
+    {
+        return false;
+    }
+    let mut words = description.split_whitespace();
+    matches!(
+        words.next(),
+        Some("thousand" | "million" | "billion" | "trillion")
+    ) && matches!(
+        words.next(),
+        Some("pre-tax" | "before-tax" | "after-tax" | "post-tax" | "tax-effected")
+    ) && words.next().is_none()
+}
+
 fn standalone(text: &str, token: &Number, allow_sentence: bool) -> bool {
     let before = &text[..token.offset];
     let after = &text[token.offset + token.raw.len()..];
     let boundary = |c: char| c.is_whitespace() || "[]{};=|\"'".contains(c);
-    if before.ends_with(|c: char| !boundary(c) && c != ':') {
+    let aside = allow_sentence && tax_aside(before, token, after);
+    if !aside && before.ends_with(|c: char| !boundary(c) && c != ':') {
         return false;
     }
     if allow_sentence && sentence_period_before(before.trim_end_matches(space)) {
@@ -101,7 +142,8 @@ fn standalone(text: &str, token: &Number, allow_sentence: bool) -> bool {
         || right.starts_with(digit)
         || prefix.ends_with(joins)
         || right.starts_with(joins)
-        || prefix.ends_with(['#', '(', '\u{066a}'])
+        || prefix.ends_with(['#', '\u{066a}'])
+        || (prefix.ends_with('(') && !aside)
         || right.starts_with(['%', '\u{066a}', '\u{2030}', ')'])
         || left.strip_suffix(separators).is_some_and(|s| {
             s.trim_end_matches(space)
@@ -118,7 +160,8 @@ fn standalone(text: &str, token: &Number, allow_sentence: bool) -> bool {
     }
     // A thousands group may not begin with zero. In particular, never
     // turn the unsupported decimal comma in 0,125 into 125.
-    let units = token.raw.trim_start_matches(['+', '-', '(', '$']);
+    let units = super::dollar_debit(&token.raw)
+        .unwrap_or_else(|| token.raw.trim_start_matches(['+', '-', '(', '$']));
     if units
         .strip_prefix(['0', '\u{0660}', '\u{06f0}'])
         .is_some_and(|s| s.starts_with(digit) || s.starts_with([',', '\u{066c}']))
@@ -138,11 +181,80 @@ fn standalone(text: &str, token: &Number, allow_sentence: bool) -> bool {
         || (allow_sentence && sentence_punctuation_after(token, after))
 }
 
+// A detached percent sign can also be an operator. Accept one typographic
+// gap only when the mark closes the cell or statement, and bind the entire
+// visible span to a fraction. The historical tokenizer remains unchanged.
+fn with_rate_suffix(text: &str, mut token: Number) -> Number {
+    if !token.raw.is_ascii() || token.has_unit_mark() || token.raw.ends_with(')') {
+        return token;
+    }
+    let tail = &text[token.offset + token.raw.len()..];
+    let Some(rest) = tail
+        .strip_prefix([' ', '\u{a0}', '\u{202f}'])
+        .and_then(|s| s.strip_prefix('%'))
+    else {
+        return token;
+    };
+    let next = rest.trim_start_matches(space);
+    if !next.is_empty() && !next.starts_with(['\t', '\r', '\n', ';', '|']) && next != "." {
+        return token;
+    }
+    let raw = &text[token.offset..text.len() - rest.len()];
+    let Ok(rate) = Ratio::decimal(raw) else {
+        return token;
+    };
+    token.raw = raw.to_owned();
+    token.numerator = rate.n.to_string();
+    token.denominator = rate.d.to_string();
+    token
+}
+
+// Spaced parentheses in prose can be explanatory. Require a dollar mark
+// and a complete field (including the delimiter reader's "B: " prefix).
+fn debit_field(text: &str, token: &Number) -> Option<Number> {
+    const BOUNDARY: [char; 5] = ['\t', '\r', '\n', ';', '|'];
+    let before = text[..token.offset].trim_end_matches(space);
+    let prefix = if token.raw.starts_with('$') {
+        before
+    } else {
+        before.strip_suffix('$')?.trim_end_matches(space)
+    };
+    let left = prefix.strip_suffix('(')?;
+    let after = text[token.offset + token.raw.len()..]
+        .trim_start_matches(space)
+        .strip_prefix(')')?;
+    let rest = after.trim_start_matches(space);
+    if !rest.is_empty() && !rest.starts_with(BOUNDARY) {
+        return None;
+    }
+    let field = left.rsplit(BOUNDARY).next()?.trim();
+    if !field.is_empty()
+        && !field.strip_suffix(':').is_some_and(|label| {
+            (1..=3).contains(&label.len()) && label.bytes().all(|b| b.is_ascii_uppercase())
+        })
+    {
+        return None;
+    }
+    let raw = &text[left.len()..text.len() - after.len()];
+    super::dollar_debit(raw)?;
+    let value = Ratio::decimal(raw).ok()?;
+    Some(Number {
+        offset: left.len(),
+        raw: raw.to_owned(),
+        numerator: value.n.to_string(),
+        denominator: value.d.to_string(),
+    })
+}
+
+fn with_unit_marks(text: &str, token: Number) -> Number {
+    debit_field(text, &token).unwrap_or_else(|| with_rate_suffix(text, token))
+}
+
 /// A cell address may stand for one whole quantity, including a currency
 /// separated by a space or a trailing unit. Never guess between two tokens.
 pub fn cell_amount(text: &str) -> Option<Number> {
     let mut tokens = numbers(text).into_iter();
-    let token = tokens.next()?;
+    let token = with_unit_marks(text, tokens.next()?);
     (tokens.next().is_none() && standalone(text, &token, false)).then_some(token)
 }
 
@@ -151,6 +263,7 @@ pub fn cell_amount(text: &str) -> Option<Number> {
 pub fn complete_numbers(text: &str) -> impl Iterator<Item = Number> + '_ {
     numbers(text)
         .into_iter()
+        .map(move |token| with_unit_marks(text, token))
         .filter(|token| standalone(text, token, true))
 }
 
@@ -196,6 +309,7 @@ mod tests {
             ("USD  1,700.25 million", "1,700.25"),
             ("$  (1,200)", "(1,200)"),
             (" 13.5% ", "13.5%"),
+            ("12 %", "12 %"),
             ("~ 25 units", "25"),
         ] {
             let amount = cell_amount(cell).unwrap();
@@ -203,7 +317,7 @@ mod tests {
             assert_eq!(amount.offset, cell.find(expected).unwrap());
         }
         for cell in [
-            "12 %",
+            "12 % 3",
             "12 500",
             "( 40 )",
             "12+45",
@@ -307,6 +421,92 @@ mod tests {
             "Count: '12'",
         ] {
             assert!(source_number(text, &12.into()).is_some(), "{text}");
+        }
+    }
+
+    #[test]
+    fn separated_percent_is_one_complete_rate_or_no_operand() {
+        for separator in [" ", "\u{a0}", "\u{202f}"] {
+            let raw = format!("7.5{separator}%");
+            let text = format!("Café: {raw}; next");
+            let rate = complete_numbers(&text).next().unwrap();
+            assert_eq!(rate.raw, raw);
+            assert_eq!(rate.offset, text.find("7.5").unwrap());
+            assert_eq!(
+                (rate.numerator.as_str(), rate.denominator.as_str()),
+                ("3", "40")
+            );
+            assert!(rate.has_unit_mark());
+            assert!(source_number(&text, json!(7.5).as_number().unwrap()).is_none());
+            assert_eq!(
+                source_number(&text, json!(0.075).as_number().unwrap()),
+                Some(rate)
+            );
+        }
+        for text in [
+            "12 % 5",
+            "12 % + 8",
+            "$12 %",
+            "12  %",
+            "12 %%",
+            "12 %/yr",
+            "0,125 %",
+            "12 %3",
+            "( 12 % )",
+            "12 % of 30",
+            "12 % - 15 %",
+        ] {
+            assert!(
+                !complete_numbers(text).any(|n| n.raw.starts_with("12")),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn isolated_accounting_debits_keep_the_currency_sign_and_both_parentheses() {
+        for raw in [
+            "( $ 2,100.75 )",
+            "($ 2,100.75)",
+            "( $2,100.75 )",
+            "(\u{a0}$\u{202f}2,100.75\u{a0})",
+        ] {
+            let text = format!("A: Débit\tB: {raw}\tC: 3");
+            let debit = source_number(&text, json!(-2100.75).as_number().unwrap()).unwrap();
+            assert_eq!(debit.raw, raw);
+            assert_eq!(debit.offset, text.find(raw).unwrap());
+            assert_eq!((&*debit.numerator, &*debit.denominator), ("-8403", "4"));
+            assert!(debit.has_unit_mark());
+            assert!(source_number(&text, json!(2100.75).as_number().unwrap()).is_none());
+            let cell = cell_amount(raw).unwrap();
+            assert_eq!(cell.offset, 0);
+            assert_eq!(cell.raw, debit.raw);
+        }
+        for text in [
+            "( 85 )",
+            "( $ 0,125 )",
+            "( $ 085 )",
+            "( $ -85 )",
+            "( $ 85% )",
+            "( $ 85 % )",
+            "( $  85 )",
+            "($\t85 )",
+            "( $ 8 5 )",
+            "( $ 85 ) 100",
+            "( $ 85 ) %",
+            "- ( $ 85 )",
+            "(( $ 85 ))",
+            "Budget ( $ 85 )",
+            "Loss: -85 ( $ 85 )",
+            "( $ 85 ) other",
+            "( $ 85",
+            "($ 85).5",
+        ] {
+            assert!(
+                !complete_numbers(text).any(|n| n.numerator == "85" || n.raw.contains('$')),
+                "{text}"
+            );
+            assert!(cell_amount(text).is_none(), "{text}");
         }
     }
 
@@ -475,6 +675,38 @@ mod tests {
             );
         }
         assert!(cell_amount("Total: 8.25? Confirm!").is_none());
+    }
+
+    #[test]
+    fn tax_basis_in_prose_does_not_change_the_sign_of_an_accounting_field() {
+        for text in [
+            "The settlement cost three million ($2.5 million after-tax).",
+            "Reported net ( $2.5 billion pre-tax ) in the accounts.",
+            "Estimated total ( $ 2.5 million tax-effected ) after closing.",
+        ] {
+            let amount = source_number(text, json!(2.5).as_number().unwrap()).unwrap();
+            let raw = if text.contains("$ ") { "2.5" } else { "$2.5" };
+            assert_eq!(amount.raw, raw);
+            assert_eq!(amount.offset, text.find(raw).unwrap());
+            assert!(cell_amount(text).is_none());
+        }
+        for text in [
+            "Balance: ($2.5 million after-tax)",
+            "Reported net ( $2.5 million )",
+            "Reported net ( $2.5 million after-tax adjustment )",
+            "Reported net ( $2.5 million after-tax",
+            "Reported net ( $2.5 million\nafter-tax )",
+            "Reported net ( $2.5 million after-tax )%",
+            "Reported net ( $2.5% million after-tax )",
+            "Reported net ( $  2.5 billion pre-tax )",
+            "Reported net ( 2.5 million after-tax )",
+        ] {
+            assert!(
+                source_number(text, json!(2.5).as_number().unwrap()).is_none(),
+                "{text}"
+            );
+        }
+        assert_eq!(cell_amount("($2.5)").unwrap().numerator, "-5");
     }
 
     #[test]

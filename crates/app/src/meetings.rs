@@ -11,7 +11,7 @@ use axum::{
 };
 use openemployee_store::{
     Error, Keyring, Store,
-    meetings::{Authorize, Desk, Segment, Visit, promise, valid_origin},
+    meetings::{Authorize, Desk, Segment, Visit, evidence, promise, valid_origin},
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -36,6 +36,23 @@ pub(crate) fn routes() -> Router<Store> {
     Router::new()
         .route("/api/v1/tasks/{task}/meetings", get(desk).post(authorize))
         .route("/api/v1/tasks/{task}/meetings/{visit}", delete(revoke))
+        .route("/api/v1/tasks/{task}/meeting-evidence", get(retained))
+        .route(
+            "/api/v1/tasks/{task}/meetings/{visit}/evidence",
+            post(retain).delete(withdraw),
+        )
+        .route(
+            "/api/v1/tasks/{task}/meetings/{visit}/evidence/search",
+            post(search),
+        )
+        .route(
+            "/api/v1/tasks/{task}/meetings/{visit}/evidence/decision",
+            post(decide),
+        )
+        .route(
+            "/api/v1/tasks/{task}/meetings/{visit}/evidence/frame",
+            post(frame).layer(DefaultBodyLimit::max(16384)),
+        )
         .route(
             "/api/v1/tasks/{task}/meetings/{visit}/promise",
             post(approve_promise),
@@ -68,6 +85,103 @@ async fn desk(
     Ok(Json(
         store
             .meeting_desk(&who, task, site.0.as_deref(), key.0.is_some())
+            .await?,
+    ))
+}
+
+async fn retained(
+    State(store): State<Store>,
+    headers: HeaderMap,
+    Path(task): Path<Uuid>,
+) -> Result<Json<evidence::Overview>, ApiError> {
+    Ok(Json(
+        store
+            .meeting_evidence_list(&actor(&store, &headers).await?, task)
+            .await?,
+    ))
+}
+
+async fn retain(
+    State(store): State<Store>,
+    headers: HeaderMap,
+    Path((task, id)): Path<(Uuid, Uuid)>,
+    Extension(site): Extension<Site>,
+    Extension(key): Extension<CredentialKey>,
+    Json(input): Json<evidence::Permission>,
+) -> Result<Json<evidence::Retention>, ApiError> {
+    let who = actor(&store, &headers).await?;
+    if site.0.as_deref() != Some(&input.origin) || key.0.is_none() {
+        return Err(Error::Denied.into());
+    }
+    Ok(Json(store.retain_meeting(&who, task, id, input).await?))
+}
+
+async fn withdraw(
+    State(store): State<Store>,
+    headers: HeaderMap,
+    Path((task, id)): Path<(Uuid, Uuid)>,
+) -> Result<StatusCode, ApiError> {
+    store
+        .withdraw_meeting_evidence(&actor(&store, &headers).await?, task, id)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn frame(
+    State(store): State<Store>,
+    headers: HeaderMap,
+    Path((task, id)): Path<(Uuid, Uuid)>,
+    Extension(key): Extension<CredentialKey>,
+    Json(input): Json<evidence::Frame>,
+) -> Result<StatusCode, ApiError> {
+    store
+        .attach_meeting_frame(
+            &actor(&store, &headers).await?,
+            task,
+            id,
+            input,
+            key.0.as_deref().ok_or(Error::Denied)?,
+        )
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn search(
+    State(store): State<Store>,
+    headers: HeaderMap,
+    Path((task, id)): Path<(Uuid, Uuid)>,
+    Extension(key): Extension<CredentialKey>,
+    Json(input): Json<evidence::Search>,
+) -> Result<Json<evidence::Results>, ApiError> {
+    Ok(Json(
+        store
+            .search_meeting_moments(
+                &actor(&store, &headers).await?,
+                task,
+                id,
+                input,
+                key.0.as_deref().ok_or(Error::Denied)?,
+            )
+            .await?,
+    ))
+}
+
+async fn decide(
+    State(store): State<Store>,
+    headers: HeaderMap,
+    Path((task, id)): Path<(Uuid, Uuid)>,
+    Extension(key): Extension<CredentialKey>,
+    Json(input): Json<evidence::Select>,
+) -> Result<Json<evidence::Decision>, ApiError> {
+    Ok(Json(
+        store
+            .accept_meeting_decision(
+                &actor(&store, &headers).await?,
+                task,
+                id,
+                input,
+                key.0.as_deref().ok_or(Error::Denied)?,
+            )
             .await?,
     ))
 }
@@ -232,6 +346,10 @@ enum Event {
     PromiseSubmitted,
     Transcript {
         text: String,
+        #[serde(default)]
+        participant_sid: Option<String>,
+        #[serde(default)]
+        overlap: bool,
     },
 }
 
@@ -269,9 +387,19 @@ async fn supervise(
             let event: Event = serde_json::from_slice(&line)
                 .map_err(|_| anyhow::anyhow!("invalid media event"))?;
             match event {
-                Event::Transcript { text } => {
+                Event::Transcript {
+                    text,
+                    participant_sid,
+                    overlap,
+                } => {
                     store
-                        .record_meeting_text(visit.id, &text, key.ok_or(Error::Denied)?)
+                        .record_meeting_turn(
+                            visit.id,
+                            &text,
+                            participant_sid.as_deref(),
+                            overlap,
+                            key.ok_or(Error::Denied)?,
+                        )
                         .await?
                 }
                 Event::Heard => {

@@ -209,8 +209,27 @@
         },
         "brief_reply_tokens": { "enum": [1024, 4096, 8192, null] },
         "direct_brief_replies": { "type": "boolean", "default": false },
-        "guided_brief_replies": { "type": "boolean", "default": false }
+        "guided_brief_replies": { "type": "boolean", "default": false },
+        "review_packet_findings": {
+          "type": "boolean",
+          "default": false,
+          "description": "Require a second metered read of complete, small case-file drafts on the same seat and model. Requires direct, guided, 8192-token research calls."
+        }
       },
+      "allOf": [{
+        "if": {
+          "required": ["review_packet_findings"],
+          "properties": { "review_packet_findings": { "const": true } }
+        },
+        "then": {
+          "required": ["guided_brief_replies", "direct_brief_replies", "brief_reply_tokens"],
+          "properties": {
+            "guided_brief_replies": { "const": true },
+            "direct_brief_replies": { "const": true },
+            "brief_reply_tokens": { "const": 8192 }
+          }
+        }
+      }],
       "if": {
         "required": ["longer_brief_replies"],
         "properties": { "longer_brief_replies": { "const": true } }
@@ -273,12 +292,21 @@
         "dimensions": { "type": "integer", "minimum": 2, "maximum": 2000 },
         "embedding_profile": { "type": "string", "format": "uuid" },
         "rerank_profile": { "type": ["string", "null"], "format": "uuid" },
+        "rerank_format": {
+          "enum": ["scores", "chat_choice"],
+          "default": "scores",
+          "description": "The default reranker scores each candidate. Chat choice asks a structured chat processor for one existing slot and preserves the remaining order."
+        },
         "team": { "type": ["string", "null"], "format": "uuid" },
         "pgvector_effort": {
           "enum": [128, 256, "exact"],
           "description": "HNSW ef_search for this generation, or exact distance over every permitted vector before the cutoff. Omit to retain the database setting."
         }
       },
+      "allOf": [{
+        "if": { "required": ["rerank_format"], "properties": { "rerank_format": { "const": "chat_choice" } } },
+        "then": { "required": ["rerank_profile"], "properties": { "rerank_profile": { "type": "string" } } }
+      }],
       "if": { "required": ["pgvector_effort"] },
       "then": { "properties": { "backend": { "properties": { "kind": { "const": "pgvector" } } } } }
     },
@@ -716,6 +744,11 @@
           "default": false,
           "description": "Request a separately metered quote check for a nonempty draft."
         },
+        "check_premise": {
+          "type": "boolean",
+          "default": false,
+          "description": "Require each quotation to establish the question's assumptions as well as the proposed answer. Uses the same review call."
+        },
         "check_profile": {
           "type": ["string", "null"],
           "format": "uuid",
@@ -746,8 +779,10 @@
         "question"
       ],
       "if": {
-        "required": ["check_profile"],
-        "properties": { "check_profile": { "type": "string" } }
+        "anyOf": [
+          { "required": ["check_profile"], "properties": { "check_profile": { "type": "string" } } },
+          { "required": ["check_premise"], "properties": { "check_premise": { "const": true } } }
+        ]
       },
       "then": {
         "required": ["check_support"],

@@ -27,7 +27,7 @@ from saml_browser import DESK, PROVIDER, SAML, Desk, prepare, tls, wrap
 from upgrade_directory import Directory
 from upgrade_review import Paired, Review
 
-from exercise import database, empty_database, serving
+from fixture_api import database, empty_database, serving
 from preview_upgrade import Site
 
 

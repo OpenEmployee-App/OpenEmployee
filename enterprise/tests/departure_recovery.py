@@ -15,7 +15,7 @@ from installed_recovery import LICENSE, Terms
 from directory_order import Ordering
 from activity_recovery import cli, sql
 from employee_upgrade import FixtureSite, Shift, uid
-from exercise import database, empty_database, serving
+from fixture_api import database, empty_database, serving
 
 
 class Local(FixtureSite):

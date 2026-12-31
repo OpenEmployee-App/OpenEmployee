@@ -6,12 +6,14 @@
 
 <p align="center">
   <strong>A digital job, with an accountable owner.</strong><br>
-  Self-hosted agent-workers that learn the work, act within published authority and leave proof.
+  Self-hosted AI employees that work alone or coordinate a team under one accountable seat.
 </p>
 
 <p align="center">
   <a href="https://openemployee.app">Website</a> ·
   <a href="docs/core-quickstart.md">Quickstart</a> ·
+  <a href="https://openemployee.app/agent-teams/">Agent teams</a> ·
+  <a href="https://github.com/OpenEmployee-App/OpenEmployee/releases/latest">Downloads</a> ·
   <a href="SECURITY.md">Security</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
@@ -37,6 +39,9 @@ actions through the same authority and review system.
 
 ## What a seat gives you
 
+- **Coordination.** Run specialists in parallel, in sequence or behind
+  dependencies. Inspect each child’s limits, approvals and evidence in the
+  [Work Desk](https://openemployee.app/docs/agent-teams/).
 - **Ownership.** A durable job owner keeps relationships, open commitments and
   an operating handbook across executor changes and workspace shutdowns.
 - **Boundaries.** Every action is checked against source permissions, role
@@ -71,13 +76,17 @@ See [the core quickstart](docs/core-quickstart.md) for installation, local API
 use and deployment paths. The demo is intentionally deterministic; a fixture
 run does not claim production connector, model or VM qualification.
 
-## Release assets
+## Install a release
 
-The [v0.1.2 release](https://github.com/OpenEmployee-App/OpenEmployee/releases/tag/v0.1.2)
-includes the Linux runtime and a signed Enterprise Linux runtime. Both use the
-same integrated source distribution; Enterprise capabilities activate only
-after importing a valid signed license. Verify the matching `.sha256`, detached
-`.sig` and provenance files before installing an Enterprise asset.
+Download the [latest signed distribution](https://github.com/OpenEmployee-App/OpenEmployee/releases/latest).
+The Enterprise runtime includes Core and activates licensed features after
+you import a valid license. Check the matching checksum, detached signature
+and provenance record before installation. See [verification and activation](enterprise/README.md).
+
+On a phone or tablet, use [Work Desk](mobile/README.md) to assign a task,
+check an employee's work, or pause and resume an employee you supervise.
+The apps connect to your own server. Build them from source for testing;
+TestFlight and Google Play testing are limited to invited accounts.
 
 ## Build around your company
 
@@ -108,7 +117,9 @@ artifacts, model usage, workspace lifecycle and operator controls.
 | `fixtures/` | Deterministic roles, integrations and qualification scenarios |
 | `schemas/` | Versioned public contracts for roles, events and knowledge |
 | `deploy/` | Compose, Helm and connector setup guides |
-| `docs/` | Product decisions, security model and release evidence |
+| `enterprise/` | Enterprise source, license activation and supervision |
+| `mobile/` | Native iPhone, iPad, Android phone and tablet clients |
+| `docs/` | Quickstart, product artwork and trademark notice |
 
 ## Security and licensing
 
@@ -125,7 +136,10 @@ separate proprietary license; a valid Enterprise license activates those
 features at runtime. Commercial terms are described on the
 [product website](https://openemployee.app/enterprise).
 
-OpenEmployee™ is a trademark of MCP Capital, LLC.
+OpenEmployee™ is a trademark of MCP Capital, LLC. The trademark is pending
+federal examination; no registration is claimed. See [the trademark notice](docs/trademark.md)
+for the permitted brand treatment. Software licensing, copyright notices and
+technical identifiers remain unchanged.
 
 ## Project status
 

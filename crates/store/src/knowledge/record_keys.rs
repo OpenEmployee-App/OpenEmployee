@@ -52,6 +52,14 @@ pub(super) fn present(draft: &str) -> bool {
     keys(draft).next().is_some()
 }
 
+// Reopening a saved finding must consider the same period selectors as
+// the original check, including a year under an explicit year heading.
+pub(super) fn selects_row(question: &str) -> bool {
+    present(question)
+        || periods::requested(question, false).is_some()
+        || periods::requested(question, true).is_some()
+}
+
 fn subject(question: &str) -> Option<&str> {
     let mut requested = keys(question).map(|(_, key)| key);
     let first = requested.next()?;
@@ -127,20 +135,70 @@ pub(super) fn open_comparison(question: &str) -> Option<&str> {
 // The caller has already established a complete, uniform register for this
 // citation. Only a unique quoted value, never a bare key, anchors a comparison.
 pub(super) fn quotes_selected_value(key: &str, text: &str, quote: &str) -> bool {
-    !quote.trim().is_empty()
-        && text.find(quote) == text.rfind(quote)
-        && text.lines().any(|row| {
-            keys(row).any(|(_, id)| id == key)
-                && row
-                    .split(['|', '\t', ':'])
-                    .any(|cell| !present(cell) && cell.contains(quote))
-        })
+    if quote.trim().is_empty() {
+        return false;
+    }
+    if text.find(quote) != text.rfind(quote) {
+        return unique_cell(text, quote).is_some_and(|row| keys(row).any(|(_, id)| id == key));
+    }
+    text.lines().any(|row| {
+        keys(row).any(|(_, id)| id == key)
+            && row
+                .split(['|', '\t', ':'])
+                .any(|cell| !present(cell) && cell.contains(quote))
+    })
+}
+
+// Skip a heading only when it explicitly declares the ID columns. Check
+// those positions against every row; a caption is not a table schema.
+fn register_heading(line: &str) -> Option<(u8, usize, Vec<usize>)> {
+    let (first, _) = line.split_once(['|', '\t'])?;
+    let delimiter = line.as_bytes()[first.len()];
+    let mut labels = BTreeSet::new();
+    let mut ids = Vec::new();
+    for (column, field) in line.split(char::from(delimiter)).enumerate() {
+        let label = field
+            .trim_matches(' ')
+            .to_ascii_lowercase()
+            .replace(['-', '_'], " ");
+        if label == "id" || label == "record" || label.ends_with(" id") {
+            ids.push(column);
+        }
+        if column >= 64 || label.trim().is_empty() || present(field) || !labels.insert(label) {
+            return None;
+        }
+    }
+    (ids.first() == Some(&0) && ids.len() < labels.len()).then_some((delimiter, labels.len(), ids))
+}
+
+// A quantity can also occur inside a key (43 in FB-432). Ignore duplicates
+// in declared ID columns only for a single complete value cell. The caller
+// separately requires all row shapes and key positions to agree.
+fn unique_cell<'a>(text: &'a str, quote: &str) -> Option<&'a str> {
+    let mut rows = text.lines().filter(|line| !line.trim().is_empty());
+    let header = rows.next()?;
+    let (delimiter, _, ids) = register_heading(header)?;
+    if header.contains(quote) {
+        return None;
+    }
+    let mut selected = None;
+    for row in rows {
+        for (column, cell) in row.split(char::from(delimiter)).enumerate() {
+            if !ids.contains(&column)
+                && cell.contains(quote)
+                && (cell.trim_matches(' ') != quote || selected.replace(row).is_some())
+            {
+                return None;
+            }
+        }
+    }
+    selected
 }
 
 // A linked order and shipment can identify one row when each ID occupies
 // a distinct, consistent column. Never infer a link from narrative text.
 fn other_row(question: &str, text: &str, quote: &str) -> bool {
-    if !text.contains('\n') || quote.trim().is_empty() || text.find(quote) != text.rfind(quote) {
+    if !text.contains('\n') || quote.trim().is_empty() || !text.contains(quote) {
         return false;
     }
     let wanted: BTreeSet<_> = keys(question).map(|(_, key)| key).collect();
@@ -151,7 +209,29 @@ fn other_row(question: &str, text: &str, quote: &str) -> bool {
     let mut ids = BTreeSet::new();
     let mut matched = false;
     let mut wrong = false;
-    for row in text.lines().filter(|line| !line.trim().is_empty()) {
+    let mut rows = text
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .peekable();
+    let heading = rows.peek().and_then(|row| register_heading(row));
+    let single_cell = if text.find(quote) != text.rfind(quote) {
+        let Some(row) = unique_cell(text, quote) else {
+            return false;
+        };
+        Some(row)
+    } else {
+        None
+    };
+    if let Some((delimiter, _, _)) = &heading {
+        let alternate = if *delimiter == b'|' { '\t' } else { '|' };
+        if text.contains([alternate, '"', '\u{2028}', '\u{2029}']) {
+            return false;
+        }
+        if rows.next().is_some_and(|row| row.contains(quote)) {
+            return false;
+        }
+    }
+    for row in rows {
         let Some((first, rest)) = row.split_once([':', '\t', '|']) else {
             return false;
         };
@@ -166,6 +246,9 @@ fn other_row(question: &str, text: &str, quote: &str) -> bool {
         let mut quoted_field = false;
         for (column, cell) in row.split(char::from(delimiter)).enumerate() {
             let value = cell.trim_matches(' ');
+            if heading.is_some() && (value.is_empty() || value.contains('\r')) {
+                return false;
+            }
             let Some((_, key)) = keys(value).next() else {
                 if column == 0 {
                     return false;
@@ -184,6 +267,13 @@ fn other_row(question: &str, text: &str, quote: &str) -> bool {
             columns.push((column, kind));
             matches += usize::from(wanted.contains(key));
         }
+        if let Some((sep, count, positions)) = &heading
+            && (*sep != delimiter
+                || *count != width + 1
+                || columns.iter().map(|(col, _)| col).ne(positions))
+        {
+            return false;
+        }
         let linked = columns.len() > 1;
         let current = (delimiter, width, columns);
         if shape.as_ref().is_some_and(|expected| *expected != current) {
@@ -191,7 +281,11 @@ fn other_row(question: &str, text: &str, quote: &str) -> bool {
         }
         shape = Some(current);
         matched |= matches == wanted.len();
-        if let Some(start) = row.find(quote) {
+        if let Some(selected) = single_cell {
+            if row == selected {
+                wrong = matches == 0;
+            }
+        } else if let Some(start) = row.find(quote) {
             // A bare key can itself be the answer to a lookup. Require
             // actual quoted content after the key and field separator.
             let value_start = start.max(first.len() + 1);
@@ -227,6 +321,54 @@ pub(crate) fn supported<'a>(draft: &str, texts: impl IntoIterator<Item = &'a str
 #[cfg(test)]
 mod tests {
     use super::{other_record, other_row, other_visible_row, supported};
+
+    #[test]
+    fn repeated_digits_in_declared_id_columns_are_not_separate_quantities() {
+        let table = "ID|Count\nFB-324|18\nFB-432|43\nFB-243|51";
+        assert!(other_row("FB-324", table, "43"));
+        assert!(!other_row("FB-432", table, "43"));
+        assert!(super::quotes_selected_value("FB-432", table, "43"));
+        assert!(!super::quotes_selected_value("FB-243", table, "43"));
+        for ambiguous in [
+            table.replace("|51", "|43"),
+            table.replace("|51", "|143"),
+            table.replace("|43", "|43 kg"),
+            table.replace("Count", "Count 43"),
+            table.replace("|43", "|51"),
+        ] {
+            assert!(!other_row("FB-324", &ambiguous, "43"), "{ambiguous}");
+            assert!(!super::quotes_selected_value("FB-432", &ambiguous, "43"));
+        }
+    }
+
+    #[test]
+    fn a_heading_must_describe_every_key_column_in_the_register() {
+        let rows = "Order ID | Shipment ID | Port\r\nPO-65 | SH-61 | West\r\nPO-56 | SH-16 | East";
+        for table in [rows.into(), rows.replace(" | ", "\t")] {
+            for question in ["PO-65", "SH-61", "SH-61 under PO-65"] {
+                assert!(other_row(question, &table, "East"));
+                assert!(!other_row(question, &table, "West"));
+                assert!(!other_row(question, &table, "SH-16"));
+            }
+            assert!(!other_row("PO-65 under SH-16", &table, "West"));
+        }
+        for ambiguous in [
+            rows.replace("Order ID", "Notes"),
+            rows.replace("Shipment ID", "Other order"),
+            rows.replace("Shipment ID", "order_id"),
+            rows.replace("Port", ""),
+            rows.replace(" | Port", ""),
+            rows.replace(" | Port", "\tPort"),
+            rows.replace("West", "\"West\""),
+            rows.replace("West", ""),
+            rows.replace("SH-16", "SH-61"),
+            rows.replace("SH-16", "TX-16"),
+            rows.replace("SH-16", "See SH-16"),
+            format!("{rows}\r\nPO-91 | SH-91"),
+        ] {
+            assert!(!other_row("PO-65", &ambiguous, "East"), "{ambiguous}");
+        }
+    }
 
     #[test]
     fn exclude_other_rows_only_when_each_selected_key_has_a_distinct_row() {

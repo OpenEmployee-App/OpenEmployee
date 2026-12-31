@@ -9,6 +9,7 @@ mod admin;
 mod artifact_links;
 mod artifacts;
 pub mod assistant;
+pub mod browser_handoff;
 mod documents;
 pub mod result_files;
 mod vision;
@@ -94,6 +95,7 @@ pub use knowledge::{CachedRead, ReadCheck};
 mod live;
 pub mod local_access;
 mod mail;
+pub mod mobile;
 pub use mail::{
     InboxChoice, InboxConfig, InboxConnection, InboxFailure, InboxLease, InboxMessage, InboxPage,
     InboxStatus, SupportConfirmation,
@@ -123,6 +125,7 @@ pub mod routing;
 pub mod search_timing;
 pub mod sessions;
 mod skills;
+pub mod swarm;
 pub use modules::{
     LedgerPermit, ModuleRelease, RequireTransform, RequiredTransform, StagedModule, TransformCheck,
     TransformPermit, TransformRequirements,
@@ -136,6 +139,8 @@ pub use skills::{
     DraftSkill, Learning, LearningAction, LearningResult, NewSkill, SkillHint, SkillPin,
     SkillReplay, SkillVersion,
 };
+pub use swarm::SwarmSettlement;
+mod action_sources;
 mod slack_delivery;
 mod spend;
 pub mod study;
@@ -199,6 +204,8 @@ pub enum Error {
     Domain(#[from] openemployee_domain::Error),
     #[error("access denied")]
     Denied,
+    #[error("mobile sign-in ended")]
+    MobileSessionEnded,
     #[error("not found")]
     NotFound,
     #[error("model unavailable")]
@@ -215,6 +222,13 @@ pub enum Error {
 
 impl From<sqlx::Error> for Error {
     fn from(error: sqlx::Error) -> Self {
+        if error.as_database_error().and_then(|db| db.constraint()) == Some("swarm_token_limit") {
+            return Self::Conflict("swarm token allowance exhausted or unknown");
+        }
+        if error.as_database_error().and_then(|db| db.constraint()) == Some("browser_handoff_fence")
+        {
+            return Self::Conflict("Finish or revoke the private browser handoff first");
+        }
         search_timing::database_failure(&error);
         Self::Db(error)
     }

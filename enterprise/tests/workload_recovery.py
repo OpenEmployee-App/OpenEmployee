@@ -9,7 +9,7 @@ from uuid import UUID
 
 from installed_recovery import LICENSE, RETENTION, Terms
 from activity_recovery import cli, sql
-from exercise import Api, RequestFailure, database, empty_database, serving
+from fixture_api import Api, RequestFailure, database, empty_database, serving
 from workload_browser import seed
 
 

@@ -93,11 +93,7 @@ pub(super) async fn check(
     task: Uuid,
     seat: Uuid,
     effect: &Effect,
-    exact: bool,
 ) -> Result<(), Error> {
-    if !exact {
-        return Err(Error::Denied);
-    }
     let scope = Scope::reviewed(effect).ok_or(Error::Denied)?;
     let (recovery, role, team): (bool,bool,Uuid) = sqlx::query_as(
         "SELECT p.state='uncertain',h.kind='agent',s.team_id FROM issue_publications x

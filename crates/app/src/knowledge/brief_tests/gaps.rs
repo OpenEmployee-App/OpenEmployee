@@ -735,7 +735,12 @@ async fn delayed_model(pool: sqlx::PgPool, started: bool) {
         )
         .await
         .unwrap();
-    let runtime = Runtime::new(Duration::from_millis(650)).unwrap();
+    // Let admission and settlement use their normal window. Only the
+    // simulated provider should time out, not the enclosing leased step.
+    let runtime = Runtime::new(Duration::from_secs(10))
+        .unwrap()
+        .with_research_timeout(Duration::from_millis(650))
+        .unwrap();
     assert_eq!(
         runtime.step(&store, None).await.unwrap(),
         Step::Held { task_id: task }

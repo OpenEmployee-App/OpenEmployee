@@ -150,7 +150,7 @@ After a lapse in otherwise compliant evidence, `posture.renewed_after_lapse`
 records the signed source's new check. A renewal that expires during
 recording produces `posture.renewal_withheld` instead. Neither event names
 the employee, approves work or releases a hold. See the
-[audit guide](../docs/audit-coverage.md#renewal-after-a-proof-gap) for
+[audit guide](audit.md#renewal-after-a-proof-gap) for
 source identity, retries and the upgrade boundary.
 
 Company audit records identify the administrator who performed each action:

@@ -35,6 +35,23 @@
 .visit-body .meeting-promise:only-child { border:0; margin:0; padding:0; }
 .visit-body .meeting-promise button { justify-self:start; padding-left:0; }
 .visit-body .meeting-promise small { unicode-bidi:plaintext; }
+.visit-body .meeting-evidence { margin-top:15px; border-top:1px solid var(--rule); padding-top:12px; }
+.meeting-evidence summary { font-weight:600; cursor:pointer; line-height:1.5; }
+.meeting-evidence form { margin-top:14px; grid-template-columns:minmax(0,1fr) auto; align-items:end; }
+.meeting-evidence form button { min-height:40px; margin:0; }
+.meeting-evidence article { padding:12px 0 12px 15px; margin:6px 0; border-left:2px solid var(--rule); }
+.meeting-evidence article:has(>strong) { border-color:var(--deep); background:var(--tint); }
+.meeting-evidence time { color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; }
+.meeting-evidence p { font-size:14px; line-height:1.5; unicode-bidi:plaintext; margin:7px 0; }
+.meeting-evidence details { margin:12px 0; font-size:13px; }
+.meeting-evidence canvas { display:block; width:min(100%,256px); height:auto; margin:8px 0; }
+.meeting-evidence .frame-permit { display:flex; align-items:start; gap:9px; margin-top:14px; }
+.meeting-evidence .frame-permit input { width:18px; height:18px; flex:none; margin:0; }
+.meeting-evidence label { margin-top:10px; }
+.meeting-evidence input { min-width:0; }
+@container attendance (max-width:440px) {
+  .meeting-evidence form { grid-template-columns:minmax(0,1fr); }
+}
 .visit-body .visit-actions { margin-top:15px; justify-content:flex-end; }
 .visit-body form .visit-actions { margin-top:2px; }
 .visit-actions .quiet { margin-right:auto; }

@@ -297,6 +297,16 @@ fn decorate(page: &str, look: &Appearance, revision: i64, external: bool) -> Opt
     let identity = identity(look, external)?;
     let name = escaped(&look.name);
     let mut html = page.to_owned();
+    // Branded installations must not inherit the product's browser or home-screen icon.
+    for link in [
+        r#"<link rel="icon" type="image/svg+xml" href="/assets/mark.svg""#,
+        r#"<link rel="apple-touch-icon" href="/assets/app-icon.png""#,
+    ] {
+        if let Some(pos) = html.find(link) {
+            let end = pos + html[pos..].find('>')? + 1;
+            html.replace_range(pos..end, "");
+        }
+    }
     let title = if external { "Shared file" } else { "Work desk" };
     replace_content(
         &mut html,

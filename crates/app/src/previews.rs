@@ -436,14 +436,22 @@ fn validate_response(upstream: &reqwest::Response, limit: usize) -> Result<(), S
 #[cfg(all(
     test,
     not(feature = "ci-test-jobs"),
-    not(feature = "ci-test-rest-knowledge")
+    not(feature = "ci-test-rest-platform"),
+    any(
+        not(feature = "ci-test-rest-knowledge"),
+        feature = "ci-test-rest-workflows"
+    )
 ))]
 mod bounds;
 
 #[cfg(all(
     test,
     not(feature = "ci-test-jobs"),
-    not(feature = "ci-test-rest-knowledge")
+    not(feature = "ci-test-rest-platform"),
+    any(
+        not(feature = "ci-test-rest-knowledge"),
+        feature = "ci-test-rest-workflows"
+    )
 ))]
 mod tests {
     use super::*;

@@ -1,0 +1,6 @@
+{
+  "cache_mode": "read_only",
+  "stale_after_seconds": 0,
+  "writes_require_online": true,
+  "reconcile_by": "task_revision"
+}

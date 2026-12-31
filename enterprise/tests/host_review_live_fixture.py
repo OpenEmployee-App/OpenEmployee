@@ -20,7 +20,7 @@ from playwright.sync_api import expect, sync_playwright
 
 from access_review_browser import database
 from posture_browser import ROOT, button, capture, encode, passkey, policy_panel
-from exercise import Api, RequestFailure
+from fixture_api import Api, RequestFailure
 from passkeys import https
 from supervision import fixture
 

@@ -29,6 +29,7 @@ pub(super) async fn export(
     {
         return Err(Error::Conflict("review this exact role before transferring it").into());
     }
+    draft.check_handbook_topics()?;
     draft.role.validate().map_err(Error::from)?;
     if private_references(&draft.role) {
         return Err(

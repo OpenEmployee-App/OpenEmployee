@@ -25,7 +25,7 @@ these builds. The driver requires the Linux, Bubblewrap, OpenJDK, OpenSSL,
 Chrome and Python dependencies of the [SAML browser check](../README.md#saml-20-sign-in)
 and matching PostgreSQL client utilities (`pg_dump`, `pg_restore`, `psql`).
 Use the disposable Docker PostgreSQL setup from
-[exercise.py](../../evaluation/exercise.py) with a loopback port or replace
+[fixture_api.py](../../evaluation/fixture_api.py) with a loopback port or replace
 `--port "$OE_TEST_PORT"` with `--postgres-socket` for a network-disabled
 container with a private PostgreSQL socket directory. Only that directory
 is mounted into the service's private namespace for database access. Set

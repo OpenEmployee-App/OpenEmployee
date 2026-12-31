@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 pub mod browser;
+pub mod browser_handoff;
 pub mod calculation;
 pub mod content;
 pub mod controls;
@@ -14,6 +15,8 @@ pub mod guest;
 pub mod integrations;
 pub mod openapi;
 pub mod presets;
+pub mod provenance;
+pub mod swarm;
 pub mod transform;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]

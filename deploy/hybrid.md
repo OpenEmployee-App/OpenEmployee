@@ -85,6 +85,27 @@ Return `results` with every input index exactly once and a finite
 `relevance_score`. Do not return generated prose. A malformed or partial
 batch fails as a unit.
 
+To use a chat processor instead, select the dedicated **Reranker** profile
+when creating a shadow index and set **Ranking method** to **Pick the first
+result with chat**. The corresponding optional generation setting is
+`"rerank_format":"chat_choice"`. Existing settings use `scores`; a reader
+cannot switch the method in a query. The profile needs a chat completions
+endpoint that accepts a strict JSON schema and a 96-token output limit.
+
+This mode sends the question and up to 24 numbered passages from the same
+authorized search in **one** metered ranking call. The question and complete
+passages must fit in 24 KiB of serialized input. Search stops offering
+passages at the first one that would exceed the limit. It keeps the rest
+in their original order and rechecks their access before display.
+The reply must select a
+single existing zero-based slot, for example `{"first":2}`. Search puts that
+passage first and keeps the relative order of the others. It rechecks every
+candidate before applying exact IDs, owner decisions and the result limit.
+The model cannot add a passage, cite an unseen source or resolve a dispute.
+An interrupted or invalid selection fails the request. It does not silently
+fall back to another processor or make another call. Compare relevance,
+latency and cost on a staged generation before switching.
+
 For restricted profiles, allow `knowledge.search` and
 `knowledge.collection.<uuid>` plus:
 

@@ -306,6 +306,7 @@ impl Store {
         {
             return Err(Error::NotFound);
         }
+        crate::swarm::storage(&mut tx, draft.task, bytes).await?;
         let same_producer = if let Some(prior) = draft.prior {
             let old = load(&mut tx, prior).await?;
             if old.task_id != draft.task {

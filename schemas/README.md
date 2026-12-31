@@ -66,6 +66,18 @@ precedence decision no longer matches. The old draft stays hidden and
 records, never as permission to act. Discard the hint on every new read;
 its absence makes no claim about the reason for a hold.
 
+For a current, privately reviewed case file, either response format may
+include `X-OpenEmployee-Brief-Citations`. The second reading named an
+uncited source for a populated field (`fields`), the recommendation
+(`decision`) or both (`fields_and_decision`); a record identifier was absent
+from the sources named for that field (`identifier`); a cited record or reference
+names a different ID of the same type as the one in the request, without
+the requested ID (`other_record`); or a citation was not
+assigned to a field or recommendation (`unassigned`). These are review
+prompts, not source verification. Clear the notice on each read. Never
+infer completeness, approval or whether the first reader agreed from
+the presence or absence of the header.
+
 Optional `TaskDetail.request_actions` describes controls for the current
 person and up to six independently visible links. Recheck the task before
 acting. The desk's text editor is for plain requests only. A client that

@@ -291,6 +291,10 @@ impl OperationAccess {
         {
             return base;
         }
+        self.bind_destination(base)
+    }
+
+    pub(crate) fn bind_destination(&self, base: String) -> String {
         use openemployee_domain::{canonical_json, sha256};
         let version = self.secret.as_deref().map(sha256);
         sha256(&canonical_json(&json!([

@@ -21,6 +21,7 @@ fn proposal(value: Value) -> Option<Specification> {
         2,
         &[],
     )
+    .ok()
 }
 
 fn check(body: Value, values: &str, expected: &str, unit: Option<OutputUnit>) -> Specification {
@@ -33,6 +34,74 @@ fn check(body: Value, values: &str, expected: &str, unit: Option<OutputUnit>) ->
         "{results:?}"
     );
     plan
+}
+
+#[test]
+fn decimal_preference_changes_rates_but_not_gaps_or_untyped_results() {
+    for (formula, before, after) in [
+        ("PERCENT(B2,C2)", "75.00", "0.75"),
+        ("CHANGE(B2,C2)", "-25.00", "-0.25"),
+        ("RATIO(B2,C2)", "0.75", "0.75"),
+        ("POINTS(B2,C2)", "-100.00", "-100.00"),
+        ("B2/C2*hundred", "75.00", "75.00"),
+    ] {
+        let mut spec = proposal(json!({"formula":formula})).unwrap();
+        let result = |s: &Specification| {
+            let proof = s.formula.evaluate(&numbers("3 4")).unwrap();
+            json!(proof.last().unwrap())["display"].clone()
+        };
+        assert_eq!(result(&spec), before);
+        let inputs = spec.inputs.clone();
+        decimal_rates(&mut spec);
+        assert_eq!(result(&spec), after);
+        assert_eq!(spec.inputs, inputs);
+        if let Some(unit) = spec.output_unit {
+            unit.check(&spec.formula).unwrap();
+        }
+        if formula.starts_with("CHANGE") {
+            assert!(spec.formula.evaluate(&numbers("5 -2")).is_err());
+        }
+    }
+}
+
+#[test]
+fn explicit_signed_amount_requests_do_not_accept_percent_growth() {
+    assert!(signed_amount_change(
+        "What was the signed change in fulfilled orders from 2031 to 2032?"
+    ));
+    assert!(signed_amount_change(
+        "Calculate the signed change in energy from 2032 to 2031."
+    ));
+    for other in [
+        "What was the signed percentage change in orders from 2031 to 2032?",
+        "What is the signed change in interest rates from 2031 to 2032?",
+        "What was the signed change in share from 2031 to 2032?",
+        "What was the signed change in costs from 2031 to 2032 as a percentage?",
+        "Compare the signed change in costs from 2031 to 2032",
+        "Signed change in costs from March to April",
+    ] {
+        assert!(!signed_amount_change(other), "{other}");
+    }
+    for formula in [
+        "CHANGE(C2,B2)",
+        "PERCENT(C2-B2,B2)",
+        "(C2-B2)/B2",
+        "POINTS(C2,B2)",
+    ] {
+        assert!(
+            !native_difference(&proposal(json!({"formula":formula})).unwrap()),
+            "{formula}"
+        );
+    }
+    assert!(native_difference(&check(
+        json!({"formula":"C2-B2"}),
+        "32 41",
+        "-9.00",
+        None
+    )));
+    assert!(native_difference(
+        &proposal(json!({"steps":[{"op":"subtract","args":["C2","B2"]}]})).unwrap()
+    ));
 }
 
 #[test]
@@ -205,7 +274,7 @@ fn rate_suggestion(rows: &[KnowledgeHit], formula: &str) -> bool {
         2,
         &[],
     )
-    .unwrap_or_else(|| panic!("invalid test expression: {formula}"));
+    .unwrap_or_else(|_| panic!("invalid test expression: {formula}"));
     rates::grounded(&plan, rows)
 }
 

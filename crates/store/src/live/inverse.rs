@@ -254,6 +254,7 @@ impl Store {
         .bind(task)
         .execute(&mut *tx)
         .await?;
+        let digest = crate::task_evidence::effect_digest(&mut tx, task, &effect, digest).await?;
         sqlx::query(
             "INSERT INTO proposals(id,task_id,revision,policy_revision,digest,effect,state)
                      VALUES ($1,$2,$3,$4,$5,$6,'proposed')",

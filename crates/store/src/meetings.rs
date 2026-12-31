@@ -10,6 +10,7 @@ use serde_json::json;
 use sqlx::{FromRow, types::Json};
 use uuid::Uuid;
 
+pub mod evidence;
 pub mod promise;
 
 #[derive(Deserialize)]
@@ -160,6 +161,8 @@ async fn current(tx: &mut Tx<'_>, id: Uuid, started: bool) -> Result<Visit, Erro
            AND NOT EXISTS(SELECT FROM github_pull_watches w JOIN github_pull_reviews j ON j.watch_id=w.id
                            WHERE w.seat_id=s.id AND j.lease IS NOT NULL AND j.lease_until>clock_timestamp())
            AND NOT EXISTS(SELECT FROM proposals WHERE task_id=t.id AND state IN ('dispatching','uncertain'))
+           AND NOT EXISTS(SELECT FROM browser_handoffs WHERE task_id=t.id
+               AND state IN ('pending','human_active','reconciliation'))
          FOR SHARE OF s,t,p FOR UPDATE OF v")
         .bind(id).bind(started).fetch_optional(&mut **tx).await?.ok_or(Error::Denied)?;
     let controls = crate::live::controls(tx).await?;
@@ -194,6 +197,8 @@ impl Store {
             sqlx::query_as("SELECT s.name,s.role_digest,r.pack,p.enabled AND NOT s.paused AND NOT s.release_pending
                 AND s.mode IN ('supervised','autonomous') AND task_knowledge_current($2)
                 AND NOT EXISTS(SELECT FROM meeting_reservations m WHERE m.seat_id=s.id)
+                AND NOT EXISTS(SELECT FROM browser_handoffs WHERE task_id=$2
+                    AND state IN ('pending','human_active','reconciliation'))
                 AND NOT EXISTS(SELECT FROM leases l WHERE l.seat_id=s.id)
                 FROM seats s JOIN role_versions r ON r.role=s.role AND r.digest=s.role_digest
                 JOIN principals p ON p.id=s.principal_id WHERE s.id=$1")
@@ -399,6 +404,14 @@ impl Store {
     // already unreadable; sweep their ciphertext on the regular worker loop.
     pub(crate) async fn expire_meeting_text(&self) -> Result<(), Error> {
         sqlx::query(
+            "UPDATE meeting_retention SET withdrawn_at=clock_timestamp()
+             WHERE visit_id IN (SELECT visit_id FROM meeting_retention
+              WHERE withdrawn_at IS NULL AND expires_at<=statement_timestamp()
+              ORDER BY expires_at LIMIT 32 FOR UPDATE SKIP LOCKED)",
+        )
+        .execute(&self.pool)
+        .await?;
+        sqlx::query(
             "DELETE FROM meeting_transcripts WHERE id IN
                 (SELECT id FROM meeting_transcripts WHERE expires_at<=statement_timestamp()
                  ORDER BY expires_at LIMIT 256 FOR UPDATE SKIP LOCKED)",
@@ -414,6 +427,17 @@ impl Store {
         text: &str,
         key: &Keyring,
     ) -> Result<(), Error> {
+        self.record_meeting_turn(id, text, None, false, key).await
+    }
+
+    pub async fn record_meeting_turn(
+        &self,
+        id: Uuid,
+        text: &str,
+        participant: Option<&str>,
+        overlap: bool,
+        key: &Keyring,
+    ) -> Result<(), Error> {
         if text.trim().is_empty() || text.len() > 2000 || text.chars().any(char::is_control) {
             return Err(Error::Invalid("meeting transcript"));
         }
@@ -424,6 +448,7 @@ impl Store {
         }
         let segment = Uuid::new_v4();
         let sealed = key.seal_extension("meeting.transcript", segment, text)?;
+        evidence::capture(&mut tx, &visit, segment, text, participant, overlap, key).await?;
         // current() locked this visit. Make room for the next turn atomically
         // so a full temporary transcript never terminates a long meeting.
         sqlx::query(

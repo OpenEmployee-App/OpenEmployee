@@ -123,6 +123,8 @@ impl Store {
             None,
         )
         .await?;
+        crate::swarm::workspace(&mut tx, lease.task_id(), wake.id).await?;
+        crate::swarm::storage(&mut tx, lease.task_id(), page.len() as i64).await?;
         let digest = sha256(page.as_bytes());
         sqlx::query("INSERT INTO workspace_browser_jobs(proposal_id,seat_id,lease_id,path,etag,page,page_sha256,state)
             VALUES($1,$2,$3,$4,$5,$6,$7,'queued')")

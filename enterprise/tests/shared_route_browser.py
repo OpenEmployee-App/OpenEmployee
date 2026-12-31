@@ -11,7 +11,7 @@ from playwright.sync_api import expect, sync_playwright
 from installed_recovery import LICENSE, Terms
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "evaluation"))
-from exercise import Api, database, serving
+from fixture_api import Api, database, serving
 from operator_matrix import Desk
 from shared_publication import check_publication
 

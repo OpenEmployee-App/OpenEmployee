@@ -12,6 +12,10 @@ ci-test-jobs = []
 ci-test-rest = []
 ci-test-rest-knowledge = []
 ci-test-rest-other = []
+# Keep rest-other as a local aggregate. Platform removes workflow modules;
+# workflows re-enables just those modules under both existing exclusions.
+ci-test-rest-platform = ["ci-test-rest-other"]
+ci-test-rest-workflows = ["ci-test-rest-other", "ci-test-rest-knowledge"]
 # Mount real handlers from a separate integration-test workspace, without
 # any additional routes, credentials or authentication shortcuts.
 api-fixtures = []
@@ -39,7 +43,7 @@ jsonwebtoken = { version = "12", default-features = false, features = ["rust_cry
 sha2.workspace = true
 sha1 = "0.11"
 leptos.workspace = true
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "http2"] }
 openemployee-domain.workspace = true
 openemployee-connectors.workspace = true
 openemployee-store.workspace = true

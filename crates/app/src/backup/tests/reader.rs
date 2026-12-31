@@ -187,6 +187,7 @@ async fn restore_retires_both_ready_and_in_flight_private_reviews(pool: sqlx::Pg
                     brief_reply_tokens: None,
                     direct_brief_replies: false,
                     guided_brief_replies: false,
+                    review_packet_findings: false,
                 }),
             },
         )

@@ -346,6 +346,8 @@ async fn revoked_teams_intake_stops_both_the_review_and_a_prepared_post(pool: sq
         .unwrap()
         .review
         .unwrap();
+    assert_eq!(current.source_review, ["intake"]);
+    assert_eq!(review.source_review, ["intake"]);
     approve(&run).await;
     let lease = run.store.claim_live().await.unwrap().unwrap();
     let openemployee_store::Preparation::Dispatch(permit) =

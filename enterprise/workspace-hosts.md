@@ -145,7 +145,7 @@ records `workspace_host.renewed_after_lapse`. A renewal that loses its
 controller or expires while being recorded produces
 `workspace_host.renewal_withheld` instead. The actor identifies the
 reporting service. Neither event confirms a physical stop. See the
-[audit guide](../docs/audit-coverage.md#renewal-after-a-proof-gap).
+[audit guide](audit.md#renewal-after-a-proof-gap).
 
 HTTPS and Splunk HEC receive the actor, event, time, sequence, event and
 stream identifiers and a null task ID. They receive no host name,

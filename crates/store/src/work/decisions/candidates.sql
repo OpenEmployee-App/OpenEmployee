@@ -23,6 +23,7 @@ WITH scoped AS (
       AND ($2 OR EXISTS (SELECT FROM memberships m WHERE m.team_id=s.team_id
                AND m.principal_id=$1 AND m.role IN ('owner','reviewer')))
       AND ($3::uuid IS NULL OR s.id=$3)
+      AND ($10::uuid IS NULL OR t.id=$10)
       AND ($4::text IS NULL OR (CASE WHEN run.job_id IS NOT NULL THEN 'computer' ELSE t.state END)=$4)
       AND (d.id IS NULL OR (
           d.destination=s.id AND d.recipient_principal=s.principal_id
@@ -59,7 +60,7 @@ WITH scoped AS (
     ORDER BY due_at NULLS LAST,updated_at,id LIMIT $9
 )
 SELECT t.id,t.seat_id,t.title,t.revision,t.state,t.created_at,t.updated_at,
-       b.team_id,b.mode,b.policy_revision,b.received,b.due_at,b.stopped_computer,p.digest,p.effect,o.evidence,
+       b.team_id,b.mode,b.policy_revision,b.received,b.due_at,b.stopped_computer,b.proposal_id,p.digest,p.effect,o.evidence,
        EXISTS (SELECT FROM task_knowledge_dependencies k WHERE k.task_id=t.id) AS has_dependencies,
        EXISTS (SELECT FROM proposals cal WHERE cal.task_id=t.id
          AND cal.effect->>'capability' IN ('calendar.event.responses','calendar.event.cancellation_status')) AS has_calendar,

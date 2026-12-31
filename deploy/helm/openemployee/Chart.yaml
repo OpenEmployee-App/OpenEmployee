@@ -2,5 +2,5 @@ apiVersion: v2
 name: openemployee
 description: OpenEmployee API, executor and opt-in pollers and delivery workers
 version: 0.2.1
-appVersion: "0.1.0"
+appVersion: "0.1.3"
 type: application

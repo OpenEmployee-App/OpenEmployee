@@ -948,6 +948,9 @@ export function sourceDesk({ node, button, field, input, option, form, api, read
       direct.checked = !!policy?.direct_brief_replies;
       guided.type = "checkbox";
       guided.checked = !!policy?.guided_brief_replies;
+      const review = input(false);
+      review.type = "checkbox";
+      review.checked = !!policy?.review_packet_findings;
       reply.append(option("1024", "Standard · 1,024 tokens"), option("4096", "Long · 4,096 tokens"),
         option("8192", "Extended · 8,192 tokens"));
       reply.value = String(policy?.brief_reply_tokens ?? (policy?.longer_brief_replies ? 4096 : 1024));
@@ -968,9 +971,13 @@ export function sourceDesk({ node, button, field, input, option, form, api, read
       const edit = form(async () => {
         const selected = scopes.filter(s => s.checked).map(s => s.value);
         if (!selected.length) return "Choose at least one authorized collection.";
+        if (review.checked && !(direct.checked && guided.checked && reply.value === "8192")) {
+          return "For a second case check, select direct answers, guided replies and the extended reply limit.";
+        }
         return change({ duty: duty.value, collections: selected, deep: deep.checked,
           ...(direct.checked ? {direct_brief_replies:true} : {}),
           ...(guided.checked ? {guided_brief_replies:true} : {}),
+          ...(review.checked ? {review_packet_findings:true} : {}),
           ...(reply.value === "8192" ? {brief_reply_tokens:8192} :
               reply.value === "4096" ? {longer_brief_replies:true} : {}) });
       });
@@ -987,7 +994,9 @@ export function sourceDesk({ node, button, field, input, option, form, api, read
           field("Guide the format of research replies", guided),
           node("small", "Choose this for models that support guided responses. If the model rejects the format, work stops for review."),
           field("Reply limit per research call", reply),
-          node("small", "Longer replies may cost more. Spending limits still apply."));
+          node("small", "Longer replies may cost more. Spending limits still apply."),
+          field("Check small case-file drafts a second time", review),
+          node("small", "For Assess a small case file, a complete file gets one extra check by the same model. Requires direct answers, guided replies and the extended limit. A failed check stops the draft for review."));
         const dutyField = config.duties.length === 1 ? node("div", "", "research-duty") : field("Duty", duty);
         if (config.duties.length === 1) dutyField.append(node("strong", "Duty"), node("span", config.duties[0].description));
         edit.append(dutyField, options, limits,

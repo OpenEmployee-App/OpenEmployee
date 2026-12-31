@@ -41,9 +41,11 @@ FREIGHT = {
         ["Handling", "EUR", "FY2026", "thousands", "4"],
         ["Handling", "GBP", "FY2025", "thousands", "(3)"],
         ["Handling", "GBP", "FY2026", "thousands", "4"],
+        ["Rebates", "USD", "FY2026", "thousands", "1"],
     ],
 }
 CHANGE = "What was the percentage change in handling in USD from FY2025 to FY2026?"
+SHARE = "Compare rebates to handling as a percentage in USD for FY2026?"
 RATES = {
     "id": "Renewals",
     "title": "Quarterly retention",
@@ -76,6 +78,9 @@ def check_change(reader, collection):
         CHANGE.replace("USD", "GBP"),
         CHANGE.replace("USD", "CAD"),
         CHANGE.replace("percentage change", "percentage point change"),
+        SHARE.replace("FY2026", "FY2025"),
+        SHARE.replace("USD", "GBP"),
+        SHARE.replace("rebates", "handling"),
     ]:
         try:
             ask(unsupported)
@@ -102,6 +107,13 @@ def check_change(reader, collection):
     reverse = ask(CHANGE.replace("FY2025 to FY2026", "FY2026 to FY2025"))
     assert reverse["cells"] == {"0": "E4", "1": "E2"}
     assert reverse["preview_steps"][-1]["display"] == "-25.0000"
+    for kind, expected in [("percentage", "25.0000"), ("ratio", "0.2500")]:
+        proposal = ask(SHARE.replace("percentage", kind))
+        assert proposal["cells"] == {"0": "E9", "1": "E2"}
+        assert proposal["preview_steps"][-1]["display"] == expected
+        assert proposal["specification"]["output_unit"] == (
+            "percent" if kind == "percentage" else "ratio"
+        )
     print("PASS: normalized scales, signed order, independent fraction and refused bases")
     return path
 
@@ -214,7 +226,9 @@ def check_browser(args, origin, session):
         page.locator(".knowledge-hit-actions summary").first.press("Enter")
         button("Calculate from source").first.press("Enter")
         rows = page.locator(".calculation-row")
-        expect(rows.nth(2).locator(".calculation-values button")).to_have_count(1)
+        complete = rows.nth(2).locator(".calculation-values button")
+        expect(complete).to_have_count(2)
+        expect(complete.first).to_contain_text("12 %")
         regional = rows.nth(3).locator(".calculation-values button")
         expect(regional).to_have_count(3)
         for cell in ("D4", "E4"):
@@ -290,6 +304,12 @@ def check_browser(args, origin, session):
         expect(lookup).to_be_visible()
         lookup.press("Enter")
         table = page.get_by_label("Table question", exact=True)
+        for kind, expected in [("percentage", "25.00%"), ("ratio", "0.25")]:
+            table.fill(SHARE.replace("percentage", kind))
+            table.press("Enter")
+            expect(review.locator("output")).to_have_text(expected)
+            expect(review.locator("mark")).to_have_text(["1", "0.004"])
+        print("PASS: local ratio and percentage resolve distinct measures and scales")
         table.fill(CHANGE)
         table.press("Enter")
         expect(review.locator("output")).to_have_text("33.33%")
@@ -412,7 +432,7 @@ def check(args):
             "PASS: both digit sets, exact independently checked sum, reopened proof and malformed grouping withheld"
         )
         accepted = []
-        for column in ("B", "C", "D"):
+        for column in ("B", "D"):
             for raw in ("12", "500") if column == "D" else ("12",):
                 try:
                     review = preview(reader, [amount(broken, column, raw)])
@@ -421,9 +441,12 @@ def check(args):
                 else:
                     accepted.append((column, review["preview_steps"][0]["display"]))
         assert not accepted, ("partial quantities became complete amounts", accepted)
-        assert [n["raw"] for n in broken["numbers"]] == ["12"]
+        assert [n["raw"] for n in broken["numbers"]] == ["12 %", "12"]
+        rate = preview(reader, [amount(broken, "C", "12")])
+        assert rate["evidence"][0]["number"]["raw"] == "12 %"
+        assert rate["preview_steps"][0]["display"] == "0.12"
         print(
-            "PASS: detached signs, percentages and grouping did not become standalone amounts"
+            "PASS: whole rate retained; detached signs and grouping did not supply amounts"
         )
         if args.browser:
             publish_file(admin, collection, RATES)

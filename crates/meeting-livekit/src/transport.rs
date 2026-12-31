@@ -313,6 +313,20 @@ pub(super) async fn connected(
                 let Some((reader,turn))=input.tracks.get_mut(&sid) else {continue};
                 if reader.id()!=generation {continue}
                 let (voice,clip)=turn.hear(&data,grant.recognize.is_some());
+                if voice && grant.recognize.is_some() {
+                    // Keep uncertainty on both clips, even after one microphone
+                    // stops first or its recognizer finishes out of order.
+                    let mut overlap=false;
+                    for (other,(_,speaking)) in &mut input.tracks {
+                        if *other!=sid && speaking.recording() {
+                            speaking.mark_overlap();
+                            overlap=true;
+                        }
+                    }
+                    if overlap && let Some((_,turn))=input.tracks.get_mut(&sid) {
+                        turn.mark_overlap();
+                    }
+                }
                 if voice {
                     quiet_since=Instant::now();
                     if !heard {emit(Event::Heard)?;heard=true;}
@@ -331,13 +345,20 @@ pub(super) async fn connected(
                     if room.connection_state()!=ConnectionState::Connected {continue;}
                     validate_room(room,&grant)?;
                     ensure!(processors.len()<4,"speech processor busy");
-                    processors.spawn(async move {audio::recognize(&path,clip).await});
+                    let overlap=input.tracks.get_mut(&sid).is_none_or(|(_,turn)|turn.take_overlap());
+                    let peers=room.remote_participants();
+                    let mut sources=peers.values().filter(|peer|peer.track_publications().contains_key(&sid));
+                    let participant_sid=sources.next().map(|peer|peer.sid().to_string())
+                        .filter(|_|!overlap && sources.next().is_none());
+                    processors.spawn(async move {
+                        audio::recognize(&path,clip).await.map(|text|Event::Transcript{text,participant_sid,overlap})
+                    });
                 }
             },
             Some(result)=processors.join_next(),if !processors.is_empty()=>{
                 if !connected || room.connection_state()!=ConnectionState::Connected {continue;}
                 validate_room(room,&grant)?;
-                emit(Event::Transcript{text:result??})?;
+                emit(result??)?;
             },
             Some(result)=input.readers.join_next_with_id(),if !input.readers.is_empty()=>{
                 match result {

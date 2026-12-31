@@ -16,6 +16,37 @@ import offline
 
 
 class Startup(unittest.TestCase):
+    def test_acceptance_prefers_only_the_exact_loopback_binding(self):
+        ports = {"8080/tcp": [{"HostIp": "127.0.0.1", "HostPort": "31541"}]}
+        api = {"Id": "api", "NetworkSettings": {"Ports": ports}}
+        network = {"NetworkID": "private", "IPAddress": "172.29.8.3", "EndpointID": "endpoint"}
+        bridge = {"Internal": True, "Id": "private", "Driver": "bridge", "Containers": {
+            "api": {"IPv4Address": "172.29.8.3/24", "EndpointID": "endpoint"},
+        }}
+        def url():
+            return accept_offline.api_url(api, network, bridge, "31541")
+        self.assertEqual(url(), "http://127.0.0.1:31541")
+        for binding in ({"HostIp": "0.0.0.0", "HostPort": "31541"},
+                        {"HostIp": "127.0.0.1", "HostPort": "2"}):
+            ports["8080/tcp"] = [binding]
+            with self.assertRaisesRegex(ValueError, "Unexpected API port"):
+                url()
+        ports["8080/tcp"] = None
+        self.assertEqual(url(), "http://172.29.8.3:8080")
+        ports.clear()
+        self.assertEqual(url(), "http://172.29.8.3:8080")
+        for address in ("127.0.0.1", "169.254.2.3", "0.0.0.0", "8.8.8.8", "bad-ip"):
+            member = {"IPv4Address": address + "/24", "EndpointID": "endpoint"}
+            with self.subTest(address=address), self.assertRaises(ValueError):
+                accept_offline.api_url(api, {**network, "IPAddress": address},
+                                       {**bridge, "Containers": {"api": member}}, "31541")
+        for change in ({"Internal": False}, {"Id": "other"}, {"Driver": "host"},
+                       {"Containers": {"api": {"IPv4Address": "172.29.8.4/24", "EndpointID": "endpoint"}}},
+                       {"Containers": {}}, {"Containers": {
+                           "api": {"IPv4Address": "172.29.8.3/24", "EndpointID": "stale"}}}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                accept_offline.api_url(api, network, {**bridge, **change}, "31541")
+
     def test_cold_database_must_reach_health_in_the_original_container(self):
         compose = Mock(side_effect=["", "database-id", "", "database-id"])
         with patch.object(accept_offline.subprocess, "check_output",
@@ -508,9 +539,33 @@ class OfflineInventory(unittest.TestCase):
                 offline.verify(folder, offline.digest(manifest))
                 self.assertTrue({linear, jira, schema} <= offline.members(terms, 36))
 
+    def test_v37_requires_the_private_workstation_helper(self):
+        self.check_added_guide(37, "private_browser.py")
+
+    def test_both_v36_inventories_and_no_downgrade_for_v37(self):
+        schema = "schemas/swarm-v1.json"
+        for terms in (offline.CORE_TERMS, offline.OFFICIAL_TERMS):
+            for version in (36, 37):
+                with self.subTest(version=version, terms=terms):
+                    folder, manifest, data = self.bundle(version, terms)
+                    original = offline.digest(manifest)
+                    offline.verify(folder, original)
+                    (folder / schema).unlink()
+                    with self.assertRaisesRegex(ValueError, "Missing or damaged file"):
+                        offline.verify(folder, original)
+                    del data["files"][schema]
+                    offline.write_json(manifest, data)
+                    with self.assertRaisesRegex(ValueError, "trusted digest"):
+                        offline.verify(folder, original)
+                    if version == 36:
+                        offline.verify(folder, offline.digest(manifest))
+                    else:
+                        with self.assertRaisesRegex(ValueError, "Unexpected release contents"):
+                            offline.verify(folder, offline.digest(manifest))
+
     def test_v36_requires_the_gate_schema_and_the_search_setup_together(self):
-        additions = {"schemas/release-gate-v1.json", "search/README.md",
-                     "search/compose.yaml", "search/settings.yml"}
+        additions = {"schemas/release-gate-v1.json", "schemas/swarm-v1.json",
+                     "search/README.md", "search/compose.yaml", "search/settings.yml"}
         for terms in (offline.CORE_TERMS, offline.OFFICIAL_TERMS):
             with self.subTest(terms=terms):
                 old, manifest, data = self.bundle(35, terms)

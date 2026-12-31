@@ -2,6 +2,8 @@ use super::*;
 
 #[path = "round_research_tests/cutoff.rs"]
 mod cutoff;
+#[path = "round_research_tests/rejection.rs"]
+mod rejection;
 #[path = "round_research_tests/resume.rs"]
 mod resume;
 

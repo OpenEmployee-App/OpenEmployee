@@ -273,6 +273,7 @@ pub(super) async fn readback_body(
             effect.capability.as_str(),
             "tracker.issue.read"
                 | "tracker.issue.rename"
+                | "chat.channel.read"
                 | "mail.message.read"
                 | "file.metadata.read"
                 | "calendar.event.read"
@@ -282,7 +283,8 @@ pub(super) async fn readback_body(
     {
         return None;
     }
-    if native_mail(provider, effect)
+    if (effect.capability == "chat.channel.read" && matches!(provider, "teams" | "slack"))
+        || native_mail(provider, effect)
         || (effect.capability == "file.metadata.read"
             && matches!(provider, "microsoft.graph" | "google.drive"))
     {
@@ -609,6 +611,33 @@ pub(super) fn proof(provider: &str, effect: &Effect, body: Value) -> Option<Valu
     // An equally named record on another task cannot prove a handoff.
     // A rename only needs its target and title, not private comments or guests.
     match (provider, effect.capability.as_str()) {
+        ("teams" | "slack", "chat.channel.read") => {
+            if body.get("error").is_some() || body.get("errors").is_some() {
+                return None;
+            }
+            let (channel, expected, field) = if provider == "slack" {
+                if body["ok"] != true {
+                    return None;
+                }
+                (&body["channel"], id, "name")
+            } else {
+                (&body, id.split_once('/')?.1, "displayName")
+            };
+            let name = channel[field].as_str()?;
+            if channel["id"] != expected
+                || name.trim().is_empty()
+                || name.len() > 512
+                || name.chars().any(char::is_control)
+            {
+                return None;
+            }
+            let record = json!({"id":expected,(field):name});
+            return Some(if provider == "slack" {
+                json!({"ok":true,"channel":record})
+            } else {
+                record
+            });
+        }
         ("microsoft.graph" | "google.drive", "file.metadata.read") => {
             return file_metadata(provider, &body);
         }

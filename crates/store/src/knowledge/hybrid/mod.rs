@@ -110,6 +110,34 @@ impl PgvectorEffort {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", try_from = "String")]
+pub enum RerankFormat {
+    #[default]
+    Scores,
+    ChatChoice,
+}
+
+// Serde's unit enum also accepts {"chat_choice":null}; the v1 wire
+// contract permits only a string for the immutable processor format.
+impl TryFrom<String> for RerankFormat {
+    type Error = &'static str;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        match value.as_str() {
+            "scores" => Ok(Self::Scores),
+            "chat_choice" => Ok(Self::ChatChoice),
+            _ => Err("unknown reranking format"),
+        }
+    }
+}
+
+impl RerankFormat {
+    fn is_default(&self) -> bool {
+        *self == Self::Scores
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
@@ -119,6 +147,8 @@ pub struct Settings {
     #[serde(default, skip_serializing_if = "PgvectorEffort::is_default")]
     pub pgvector_effort: PgvectorEffort,
     pub rerank_profile: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "RerankFormat::is_default")]
+    pub rerank_format: RerankFormat,
     pub team: Option<Uuid>,
 }
 
@@ -470,6 +500,9 @@ impl Store {
         };
         if config.backend != Backend::Pgvector && !config.pgvector_effort.is_default() {
             return Err(Error::Invalid("pgvector effort requires a pgvector index"));
+        }
+        if config.rerank_profile.is_none() && !config.rerank_format.is_default() {
+            return Err(Error::Invalid("chat choice requires a reranking profile"));
         }
         if !(2..=2000).contains(&config.dimensions)
             || config.rerank_profile == Some(config.embedding_profile)

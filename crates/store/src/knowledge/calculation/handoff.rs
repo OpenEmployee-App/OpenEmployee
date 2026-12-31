@@ -235,6 +235,18 @@ impl Reviewed {
                   "steps":self.proof.steps,"dependencies":dependencies});
         if let Some(unit) = self.proof.review.specification.output_unit {
             projection["output_unit"] = json!(unit);
+        } else if self
+            .proof
+            .review
+            .specification
+            .formula
+            .steps
+            .last()
+            .is_some_and(|s| {
+                s.operator == openemployee_domain::calculation::Operator::RelativeChange
+            })
+        {
+            projection["output_unit"] = json!(OutputUnit::Ratio);
         }
         if let Some(display) = self.percentage_display() {
             projection["percentage_display"] = json!(display);

@@ -1,0 +1,76 @@
+{
+  "id": "00000000-0000-4000-8000-000000000901",
+  "parent_seat": "00000000-0000-4000-8000-000000000902",
+  "task_id": "00000000-0000-4000-8000-000000000903",
+  "commitment_id": null,
+  "title": "Review pull request security evidence",
+  "objective": "Check the exact pull request head with independent security and platform reviewers, then return a cited recommendation to the accountable owner.",
+  "topology": "dag",
+  "nodes": [
+    {
+      "id": "security",
+      "title": "Security engineer review",
+      "kind": "specialist",
+      "depends_on": [],
+      "seat_id": "00000000-0000-4000-8000-000000000904",
+      "role": "software-developer",
+      "capabilities": ["development.change.read"],
+      "required_evidence": ["head.sha", "checks.receipt", "review.receipt"],
+      "risk": "read",
+      "max_attempts": 1,
+      "allow_spawn": false
+    },
+    {
+      "id": "platform",
+      "title": "Platform permission review",
+      "kind": "specialist",
+      "depends_on": [],
+      "seat_id": "00000000-0000-4000-8000-000000000905",
+      "role": "software-developer",
+      "capabilities": ["development.change.read"],
+      "required_evidence": ["permission.diff", "workflow.receipt"],
+      "risk": "read",
+      "max_attempts": 1,
+      "allow_spawn": false
+    },
+    {
+      "id": "owner",
+      "title": "Accountable owner decision",
+      "kind": "approval",
+      "depends_on": ["security", "platform"],
+      "seat_id": null,
+      "role": null,
+      "capabilities": [],
+      "required_evidence": ["security.findings", "platform.findings"],
+      "risk": "consequential",
+      "max_attempts": 1,
+      "allow_spawn": false
+    }
+  ],
+  "budget": {
+    "wall_clock_seconds": 1800,
+    "max_children": 3,
+    "max_parallel": 2,
+    "max_depth": 0,
+    "max_retries": 1,
+    "max_tool_calls": 80,
+    "max_messages": 64,
+    "provider_budget_micros": 5000000,
+    "storage_bytes": 67108864,
+    "max_tokens": 120000,
+    "max_workspaces": 2,
+    "max_browser_sessions": 0,
+    "max_code_sessions": 2,
+    "max_workspace_seconds": 3600
+  },
+  "policy": {
+    "require_review_for_writes": true,
+    "require_review_for_consequential": true,
+    "allowed_models": [],
+    "allowed_capabilities": ["development.change.read"],
+    "allowed_destinations": ["github.delivery"],
+    "allow_external_writes": false,
+    "allow_child_spawning": false
+  },
+  "revision": 1
+}

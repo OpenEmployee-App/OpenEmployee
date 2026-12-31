@@ -22,6 +22,7 @@ const paths = {
   rounds:"M4 11a8 8 0 0 1 14-4l2 3m0-5v5h-5M20 13a8 8 0 0 1-14 4l-2-3m0 5v-5h5",
   handoffs:"M3 7h17m-4-4 4 4-4 4M21 17H4m4-4-4 4 4 4",
   pulls:"M6 8v8m0-8a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM6 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM18 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Zm0-5v-6q0-4-4-4h-2m3-3-3 3 3 3",
+  swarms:"M4 6h16M4 12h16M4 18h16M8 6v12m8-12v12",
   studio:"M12 2q0 9-9 10 9 0 9 10 0-10 9-10-9-1-9-10ZM19 2v5m-2.5-2.5h5",
   company:"M3 3v18h18M7 16v-4m5 4V6m5 10V9",
   workers:"M3 12h4l3-8 4 16 3-8h4",
@@ -49,7 +50,7 @@ export function icon(key) {
   return svg;
 }
 const pages = [
-  ["Work", [["desk","Tasks"],["review","Review inbox"],["commitments","Commitments"],["handoffs","Handoffs"],["pulls","Pull requests"]]],
+  ["Work", [["desk","Tasks"],["review","Review inbox"],["commitments","Commitments"],["handoffs","Handoffs"],["pulls","Pull requests"],["swarms","Swarms"]]],
   ["Team", [["people","AI employees"],["rounds","Team rounds"],["studio","Role studio"],["knowledge","Knowledge"]]],
   ["Manage", [["company","Company usage"],["workers","Worker usage"],["tools","Tools & models"],["local","Administration"],["enterprise","Enterprise"]]]
 ];
@@ -95,7 +96,7 @@ export function workspace({ byId, node, api, inspect, report, message, refresh, 
   const nav = byId("desk-views"), work = document.querySelector(".work-grid"), finder = byId("search-dialog");
   const rail = byId("rail"), menu = byId("menu"), shade = byId("rail-shade");
   const small = matchMedia("(max-width: 850px)");
-  const isWork = key => ["desk","review","people","rounds","handoffs","commitments","studio","tools","enterprise"].includes(key);
+  const isWork = key => ["desk","review","people","rounds","handoffs","commitments","studio","tools","enterprise","swarms"].includes(key);
   const button = (text, fn, cls = "") => {
     const b = node("button", text, cls);
     b.type = "button";
@@ -187,6 +188,7 @@ export function workspace({ byId, node, api, inspect, report, message, refresh, 
       case "handoffs": return admin || access.teams?.length;
       case "local": return access.local_tools;
       case "pulls": return access.pull_reviews;
+      case "swarms": return admin || access.teams?.length;
       case "tools": return hasTools();
       case "studio": return hasStudio() || byId("shared-interviews")?.dataset.available === "true";
       case "enterprise": return !!byId("administration");

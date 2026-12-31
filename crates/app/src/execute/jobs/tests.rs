@@ -187,6 +187,8 @@ impl Run {
             "/model",
             if matches!(preset, Preset::Airtable) {
                 post(airtable::model)
+            } else if matches!(preset, Preset::GithubDelivery) {
+                post(github_delivery::swarm::model)
             } else {
                 post(fixture_model)
             },

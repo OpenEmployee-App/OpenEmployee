@@ -70,7 +70,7 @@ fn forbids_unsafe_assets_urls_and_contrast_and_strips_trailing_content() {
 
 async fn desk() -> Html<&'static str> {
     Html(
-        r#"<html><head><title>Work desk | OpenEmployee</title></head><body><header class="masthead">OpenEmployee</header><h1>Title</h1><p class="introduced">Intro</p><a id="company-sign-in" hidden>Sign in</a><a id="company-saml" hidden>Sign in</a></body></html>"#,
+        r#"<html><head><title>Work desk | OpenEmployee</title><link rel="icon" type="image/svg+xml" href="/assets/mark.svg"/><link rel="apple-touch-icon" href="/assets/app-icon.png"/></head><body><header class="masthead">OpenEmployee</header><h1>Title</h1><p class="introduced">Intro</p><a id="company-sign-in" hidden>Sign in</a><a id="company-saml" hidden>Sign in</a></body></html>"#,
     )
 }
 
@@ -142,6 +142,9 @@ async fn licensed_appearance_is_scoped_escaped_and_restored_after_renewal(pool: 
         .unwrap();
     assert!(page.contains("Cedar &lt;script&gt; &amp; Cove"));
     assert!(!page.contains("OpenEmployee"));
+    assert!(!page.contains("/assets/mark.svg"));
+    assert!(!page.contains("/assets/app-icon.png"));
+    assert_eq!(page.matches(r#"rel="icon""#).count(), 1);
     assert!(page.contains("Internal only"));
     assert_eq!(page.matches(">Continue</a>").count(), 2);
     assert!(page.contains("data:image/png;base64,"));

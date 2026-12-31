@@ -176,6 +176,8 @@ pub(super) async fn section(
     });
     // Count distinct visible objects, not sections. An exact lookup of the
     // entire query still outranks any identifier contained inside it.
+    // Without an exact heading, prefer coverage of the question. A single
+    // heading lexeme otherwise outweighs three distinct body matches.
     Ok(sqlx::query_as(
         "WITH allowed AS NOT MATERIALIZED (
              SELECT * FROM readable_passages WHERE principal_id=$1
@@ -194,6 +196,8 @@ pub(super) async fn section(
          WHERE (SELECT count(*) FROM named)=1
            AND NOT EXISTS(SELECT FROM allowed WHERE lower(external_id)=lower($5))
          ORDER BY (p.authority='procedure' AND lower(p.locator)=lower($7)) DESC NULLS LAST,
+             (SELECT count(*) FROM unnest(knowledge_query_terms($5)) term
+              WHERE term=ANY(tsvector_to_array(p.lexemes))) DESC,
              ts_rank_cd(p.lexemes,knowledge_disjunction(knowledge_query_terms($5)),32)
              DESC NULLS LAST,p.ordinal LIMIT 1",
     )

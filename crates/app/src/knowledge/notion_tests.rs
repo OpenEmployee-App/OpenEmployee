@@ -598,6 +598,7 @@ async fn worker_fixture(pool: sqlx::PgPool) -> WorkerFixture {
                     brief_reply_tokens: None,
                     direct_brief_replies: false,
                     guided_brief_replies: false,
+                    review_packet_findings: false,
                     duty: settings["duties"][0]["id"].as_str().unwrap().into(),
                 }),
             },

@@ -13,8 +13,18 @@ use uuid::Uuid;
 pub(crate) async fn effect_digest(
     tx: &mut Tx<'_>,
     task: Uuid,
+    effect: &openemployee_domain::Effect,
     base: String,
 ) -> Result<String, Error> {
+    Ok(effect_binding(tx, task, Some(effect), base).await?.digest)
+}
+
+pub(crate) async fn effect_binding(
+    tx: &mut Tx<'_>,
+    task: Uuid,
+    effect: Option<&openemployee_domain::Effect>,
+    base: String,
+) -> Result<crate::action_sources::Lineage, Error> {
     let evidence: Option<serde_json::Value> = sqlx::query_scalar(
         "SELECT jsonb_agg(jsonb_build_array(
         citation_id,principal_id,collection_id,revision,digest,binding,generation)
@@ -39,16 +49,14 @@ pub(crate) async fn effect_digest(
     .bind(task)
     .fetch_one(&mut **tx)
     .await?;
-    Ok(match required {
-        None => base,
-        Some(entries) => {
-            openemployee_domain::sha256(&openemployee_domain::canonical_json(&serde_json::json!([
-                "required_transforms.v1",
-                base,
-                entries
-            ])))
-        }
-    })
+    let base =
+        match required {
+            None => base,
+            Some(entries) => openemployee_domain::sha256(&openemployee_domain::canonical_json(
+                &serde_json::json!(["required_transforms.v1", base, entries]),
+            )),
+        };
+    crate::action_sources::bind(tx, task, effect, base).await
 }
 
 pub(crate) async fn pin(

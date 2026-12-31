@@ -128,6 +128,16 @@ fn lowercase_hex(value: &str, length: usize) -> bool {
             .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+fn valid_text(value: &str, limit: usize) -> bool {
+    !value.trim().is_empty() && value.len() <= limit && !value.chars().any(char::is_control)
+}
+
+fn parse_manifest(bytes: &[u8]) -> serde_json::Result<Manifest> {
+    // A map would silently keep only the last decision for a repeated gate.
+    let crate::unique_json::Unique(value) = serde_json::from_slice(bytes)?;
+    serde_json::from_value(value)
+}
+
 fn evaluate(manifest: Option<Manifest>) -> Result<Value> {
     let (revision, reviewed_at, reviewer, gates) = match manifest {
         None => (None, None, None, default_gates()),
@@ -142,9 +152,7 @@ fn evaluate(manifest: Option<Manifest>) -> Result<Value> {
                     .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
                 || DateTime::parse_from_rfc3339(manifest.reviewed_at.trim()).is_err()
                 || manifest.reviewed_at.len() > MAX_TIMESTAMP_LEN
-                || manifest.reviewer.trim().is_empty()
-                || manifest.reviewer.len() > 200
-                || manifest.reviewer.chars().any(char::is_control)
+                || !valid_text(&manifest.reviewer, 200)
             {
                 bail!("release gate review metadata is incomplete")
             }
@@ -157,14 +165,15 @@ fn evaluate(manifest: Option<Manifest>) -> Result<Value> {
             }
             for gate in manifest.gates.values() {
                 if !matches!(gate.status.as_str(), "open" | "verified")
-                    || gate.reference.trim().is_empty()
-                    || gate.reference.len() > 4096
-                    || gate.reference.chars().any(char::is_control)
+                    || !valid_text(&gate.reference, 4096)
                 {
                     bail!("release gate entries need status and reference")
                 }
                 if gate.status == "verified"
-                    && !gate.reference.contains(&manifest.reviewed_revision)
+                    && !gate
+                        .reference
+                        .split(|c: char| !c.is_ascii_alphanumeric())
+                        .any(|token| token == manifest.reviewed_revision)
                 {
                     bail!("verified release gate references must bind the reviewed revision")
                 }
@@ -180,7 +189,7 @@ fn evaluate(manifest: Option<Manifest>) -> Result<Value> {
                         && lowercase_hex(&proof.executable_sha256, 64)
                         && proof.runtime_image.starts_with("sha256:")
                         && lowercase_hex(&proof.runtime_image[7..], 64)
-                        && !proof.verifier_key_id.trim().is_empty()
+                        && valid_text(&proof.verifier_key_id, 4096)
                         && lowercase_hex(&proof.attestation_sha256, 64)
                 })
             {
@@ -200,12 +209,8 @@ fn evaluate(manifest: Option<Manifest>) -> Result<Value> {
                             && DateTime::parse_from_rfc3339(authorization.authorized_at.trim())
                                 .is_ok()
                             && authorization.authorized_at.len() <= MAX_TIMESTAMP_LEN
-                            && !authorization.approver.trim().is_empty()
-                            && authorization.approver.len() <= 200
-                            && !authorization.approver.chars().any(char::is_control)
-                            && !authorization.scope.trim().is_empty()
-                            && authorization.scope.len() <= 4096
-                            && !authorization.scope.chars().any(char::is_control)
+                            && valid_text(&authorization.approver, 200)
+                            && valid_text(&authorization.scope, 4096)
                     })
             {
                 bail!(
@@ -254,7 +259,7 @@ pub fn run(args: Args) -> Result<()> {
         .evidence
         .as_deref()
         .map(|path| {
-            serde_json::from_slice::<Manifest>(
+            parse_manifest(
                 &fs::read(path)
                     .with_context(|| format!("read release gate manifest {}", path.display()))?,
             )
@@ -277,10 +282,98 @@ pub fn run(args: Args) -> Result<()> {
 #[cfg(all(
     test,
     not(feature = "ci-test-jobs"),
-    not(feature = "ci-test-rest-knowledge")
+    not(feature = "ci-test-rest-platform"),
+    any(
+        not(feature = "ci-test-rest-knowledge"),
+        feature = "ci-test-rest-workflows"
+    )
 ))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeated_gate_names_cannot_overwrite_an_open_decision() {
+        let raw = br#"{
+            "format":"openemployee.release-gate.v1",
+            "reviewed_revision":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "reviewed_at":"2026-12-23T00:00:00Z","reviewer":"operator",
+            "gates":{
+                "vm_isolation":{"status":"open","reference":"no evidence"},
+                "vm\u005fisolation":{"status":"verified","reference":"later claim"}
+            }
+        }"#;
+        assert!(
+            parse_manifest(raw)
+                .unwrap_err()
+                .to_string()
+                .contains("duplicate field")
+        );
+    }
+
+    #[test]
+    fn a_longer_digest_is_not_a_revision_reference() {
+        let revision = "a".repeat(40);
+        let review = |reference| {
+            let mut gates = default_gates();
+            gates.insert(
+                "vm_isolation".into(),
+                Gate {
+                    status: "verified".into(),
+                    reference,
+                },
+            );
+            evaluate(Some(Manifest {
+                format: FORMAT.into(),
+                reviewed_revision: revision.clone(),
+                reviewed_at: "2026-12-23T00:00:00Z".into(),
+                reviewer: "operator".into(),
+                provenance: None,
+                authorization: None,
+                gates,
+            }))
+        };
+        assert!(review(format!("reviewed_revision={revision}; artifact=other")).is_ok());
+        assert!(review(format!("artifact={revision}{}", "b".repeat(24))).is_err());
+        assert!(review(format!("artifact=b{revision}")).is_err());
+    }
+
+    #[test]
+    fn signed_distribution_requires_a_single_bounded_verifier_name() {
+        let revision = "a".repeat(40);
+        for name in ["issuer\nother".into(), "k".repeat(4097)] {
+            let mut gates = default_gates();
+            gates.insert(
+                "signed_enterprise_distribution".into(),
+                Gate {
+                    status: "verified".into(),
+                    reference: format!("verified/{revision}"),
+                },
+            );
+            let result = evaluate(Some(Manifest {
+                format: FORMAT.into(),
+                reviewed_revision: revision.clone(),
+                reviewed_at: "2026-12-23T00:00:00Z".into(),
+                reviewer: "operator".into(),
+                provenance: Some(ProvenanceSummary {
+                    product_revision: revision.clone(),
+                    signature_verified: true,
+                    installed_notice_snapshot_checked: true,
+                    executable_sha256: "b".repeat(64),
+                    runtime_image: format!("sha256:{}", "c".repeat(64)),
+                    verifier_key_id: name,
+                    attestation_sha256: "d".repeat(64),
+                }),
+                authorization: None,
+                gates,
+            }));
+            assert!(
+                result
+                    .unwrap_err()
+                    .to_string()
+                    .contains("verifier identity")
+            );
+        }
+    }
 
     #[test]
     fn default_state_is_conservative() {

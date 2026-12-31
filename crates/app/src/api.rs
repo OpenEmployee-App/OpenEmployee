@@ -15,6 +15,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+mod browser_handoff;
 mod diagnostics;
 #[cfg(all(
     test,
@@ -23,7 +24,9 @@ mod diagnostics;
 ))]
 mod diagnostics_tests;
 mod linear_assignees;
+mod mcp_inbound;
 mod mcp_servers;
+mod mobile;
 #[cfg(all(
     test,
     not(feature = "ci-test-jobs"),
@@ -47,6 +50,7 @@ mod seat_setup;
 ))]
 mod seat_setup_tests;
 mod sessions;
+mod swarm;
 #[cfg(all(
     test,
     not(feature = "ci-test-jobs"),
@@ -68,17 +72,21 @@ pub fn router(
     Router::new()
         .merge(crate::assistant::routes())
         .merge(crate::gateway::routes())
+        .merge(browser_handoff::routes())
         .merge(crate::hooks::routes())
         .merge(crate::local_admin::routes())
         .merge(crate::meetings::routes())
         .merge(crate::chat_setup::routes())
         .merge(sessions::routes())
+        .merge(mobile::routes())
+        .merge(mcp_inbound::routes())
         .route("/api/v1/local/passkeys/available", get(passkeys::available))
         .merge(crate::knowledge::routes())
         .merge(crate::onboarding::routes())
         .merge(crate::qualification::routes())
         .merge(crate::rounds::routes())
         .merge(crate::peer_delegation::routes())
+        .merge(swarm::routes())
         .merge(crate::pull_watch::routes())
         .merge(crate::workspace::packages::routes())
         .merge(crate::workspace::projects::routes())
@@ -514,7 +522,7 @@ impl IntoResponse for ApiError {
                 [(header::RETRY_AFTER,"1")],
                 Json(json!({"error":{"code":"search_busy","message":"Search is busy. Try again shortly."}})),
             ).into_response(),
-            Self::Unauthenticated => (
+            Self::Unauthenticated | Self::Store(Error::MobileSessionEnded) => (
                 StatusCode::UNAUTHORIZED,
                 "unauthenticated",
                 "A valid local session is required.",
@@ -1333,6 +1341,12 @@ async fn detail(
         response.headers_mut().insert(
             "x-openemployee-brief-limit",
             header::HeaderValue::from_static(limit),
+        );
+    }
+    if let Some(check) = detail.research_selection {
+        response.headers_mut().insert(
+            "x-openemployee-brief-citations",
+            header::HeaderValue::from_static(check),
         );
     }
     if include_delivery

@@ -305,7 +305,11 @@ impl Config<'_> {
             .await
     }
 
-    #[cfg(test)]
+    #[cfg(all(
+        test,
+        not(feature = "ci-test-jobs"),
+        not(feature = "ci-test-rest-other")
+    ))]
     pub(crate) async fn refresh_at(
         &self,
         refresh_token: &str,

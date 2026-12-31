@@ -310,12 +310,19 @@ async fn new_lease(
         withdraw_start(tx, seat, generation, "wake_replaced").await?;
         state = "stopping".into();
     }
-    let expires_at=sqlx::query_scalar("INSERT INTO workspace_leases (id,seat_id,actor_id,purpose,expires_at,task_id,task_generation)
+    let mut expires_at=sqlx::query_scalar("INSERT INTO workspace_leases (id,seat_id,actor_id,purpose,expires_at,task_id,task_generation)
         SELECT $1,$2,$3,$4,least(clock_timestamp()+make_interval(secs=>$5::int),$8::timestamptz),$6,$7
         WHERE $8 IS NULL OR $8>clock_timestamp() RETURNING expires_at")
         .bind(id).bind(seat).bind(actor).bind(request.purpose.as_str()).bind(request.seconds)
         .bind(run.map(|l|l.task_id())).bind(run.map(|l|l.generation))
         .bind(until).fetch_optional(&mut **tx).await?.ok_or(Error::Denied)?;
+    if let Some(worker) = run {
+        crate::swarm::workspace(tx, worker.task_id(), id).await?;
+        expires_at = sqlx::query_scalar("SELECT expires_at FROM workspace_leases WHERE id=$1")
+            .bind(id)
+            .fetch_one(&mut **tx)
+            .await?;
+    }
     log(
         tx,
         actor,

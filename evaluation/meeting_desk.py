@@ -2,16 +2,15 @@
 
 import argparse
 import json
-from pathlib import Path
 import secrets
 import subprocess
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from jsonschema import Draft202012Validator, FormatChecker
-from playwright.sync_api import expect, sync_playwright
-
 from fixture_api import database, serving
+from jsonschema import Draft202012Validator, FormatChecker
 from meeting_visits import PROBE, denied, provision
+from playwright.sync_api import expect, sync_playwright
 
 
 def check(args):
@@ -57,13 +56,15 @@ def check(args):
         with serving(args.binary, env) as url, sync_playwright() as pw:
             post, team, human, owner, reviewer, fixture = provision(url, token, origin)
             ordinary, _ = fixture("calendar", ["calendar.event.create"], "Maya Reed")
-            other, next_worker = fixture("listener", ["meeting.listen"], "Alex Hall")
+            _other, next_worker = fixture("listener", ["meeting.listen"], "Alex Hall")
             path, scope = fixture(
                 "participant",
                 [
                     "meeting.listen",
                     "meeting.speak",
                     "meeting.transcribe",
+                    "meeting.retain",
+                    "meeting.frames",
                     "meeting.promise",
                 ],
                 "Jordan Park",
@@ -89,18 +90,23 @@ def check(args):
                     viewport={"width": 1360, "height": 920}, reduced_motion="reduce"
                 )
                 page.set_default_timeout(12000)
+                page.clock.install()
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.route(
                     "**/*",
-                    lambda request: request.continue_()
-                    if request.request.url.startswith(url + "/")
-                    else request.abort(),
+                    lambda request: (
+                        request.continue_()
+                        if request.request.url.startswith(url + "/")
+                        else request.abort()
+                    ),
                 )
                 page.on(
                     "request",
-                    lambda request: reads.append(request.method)
-                    if request.url.endswith("/meetings")
-                    else None,
+                    lambda request: (
+                        reads.append(request.method)
+                        if request.url.endswith("/meetings")
+                        else None
+                    ),
                 )
                 page.goto(url + "/?task=" + route.split("/")[1])
                 page.locator("#token").fill(actor.token)
@@ -178,6 +184,21 @@ def check(args):
                 visit["listen"] and visit["speak"] and visit["transcript_seconds"] == 60
             )
             view("pending")
+            evidence_path = path + "/" + visit["id"] + "/evidence"
+            evidence_list = path.removesuffix("/meetings") + "/meeting-evidence"
+            panel.get_by_text("Keep searchable meeting evidence", exact=True).press(
+                "Enter"
+            )
+            frames = panel.get_by_label("Allow the approving person")
+            expect(frames).not_to_be_checked()
+            frames.check()
+            button("Approve retention").press("Enter")
+            evidence = panel.locator(".meeting-evidence")
+            expect(evidence).to_contain_text("Meeting evidence · expires")
+            retained = owner.call(evidence_list, prefix="")
+            verify("MeetingEvidenceDesk", retained)
+            assert retained["items"][0]["allow_frames"] and retained["offer"] is None
+            denied(reviewer, evidence_path + "/search", 404, {"query": "agenda"})
             button("Add a promise").press("Enter")
             panel.get_by_label("Recipient’s LiveKit identity").fill("casey.e")
             button("Review promise").press("Enter")
@@ -227,6 +248,62 @@ def check(args):
                     )
                     expect(page.locator("#detail .task-next")).to_be_hidden()
                     view("active")
+                    evidence.locator(":scope > summary").press("Enter")
+                    evidence.get_by_label("Search the transcript").fill("AGENDA")
+                    button("Search moments").press("Enter")
+                    expect(evidence).to_contain_text("Speaker unknown")
+                    expect(evidence).to_contain_text("synthetic participant")
+                    view("retained")
+                    evidence.locator(":scope > summary").press("Enter")
+                    expect(evidence.locator("article")).to_have_count(0)
+                    evidence.locator(":scope > summary").press("Enter")
+                    evidence.get_by_text("Add a presentation frame", exact=True).press(
+                        "Enter"
+                    )
+                    png = page.evaluate("""() => {
+                        const c=document.createElement("canvas");
+                        c.width=128;c.height=72;
+                        const g=c.getContext("2d");
+                        g.fillStyle="#fff";
+                        g.fillRect(0,0,128,72);
+                        g.fillStyle="#333";
+                        g.fillRect(10,10,40,40);
+                        return Array.from(Uint8Array.from(atob(c.toDataURL().split(",")[1]),c=>c.charCodeAt(0)));
+                    }""")
+                    evidence.locator('input[type="file"]').set_input_files(
+                        {
+                            "name": "frame.png",
+                            "mimeType": "image/png",
+                            "buffer": bytes(png),
+                        }
+                    )
+                    evidence.get_by_label("Describe this frame").fill(
+                        "First approved slide"
+                    )
+                    button("Attach this frame").press("Enter")
+                    expect(panel).to_contain_text("Meeting evidence updated.")
+                    evidence.locator(":scope > summary").press("Enter")
+                    evidence.get_by_label("Search the transcript").fill(
+                        "approved slide"
+                    )
+                    button("Search moments").press("Enter")
+                    expect(
+                        evidence.get_by_role("img", name="First approved slide")
+                    ).to_be_visible()
+                    view("frame")
+                    response = owner.call(
+                        evidence_path + "/search", {"query": ""}, prefix=""
+                    )
+                    verify("MeetingMomentResults", response)
+                    assert [m["attribution"] for m in response["items"]] == [
+                        "unknown",
+                        "presentation",
+                    ]
+                    # Only the local page clock advances. The real server is
+                    # still authorized until the explicit withdrawal below.
+                    page.clock.fast_forward(3_600_100)
+                    expect(panel.locator(".meeting-evidence")).to_have_count(0)
+                    expect(panel).not_to_contain_text("First approved slide")
 
                     def withdraw(route):
                         response = route.fetch()
@@ -238,6 +315,11 @@ def check(args):
                     expect(panel).to_contain_text("Meeting access revoked.")
                     process.wait(timeout=5)
                     denied(owner, path + "/" + visit["id"] + "/transcript", 403)
+                    denied(owner, evidence_path + "/search", 404, {"query": ""})
+                    expect(panel.locator(".meeting-evidence")).to_have_count(0)
+                    print(
+                        "PASS: opt-in search, private frame preview, clearing and withdrawal"
+                    )
                     assert len(writes) == 1
                 finally:
                     if process.poll() is None:
@@ -297,7 +379,9 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--binary", type=Path, required=True)
     cli.add_argument("--postgres", required=True)
-    cli.add_argument("--port", type=int, required=True)
+    transport = cli.add_mutually_exclusive_group(required=True)
+    transport.add_argument("--port", type=int)
+    transport.add_argument("--postgres-socket", action="store_true")
     cli.add_argument("--directory", type=Path, required=True)
     cli.add_argument("--browser", required=True)
     cli.add_argument("--screenshots", action="store_true")

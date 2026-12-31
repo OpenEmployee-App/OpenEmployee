@@ -19,7 +19,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 from playwright.sync_api import expect, sync_playwright
 
 from access_review_browser import database
-from exercise import Api, RequestFailure, database as socket_database, empty_database
+from fixture_api import Api, RequestFailure, database as socket_database, empty_database
 from passkeys import https
 from supervision import fixture
 

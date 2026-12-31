@@ -90,6 +90,28 @@ pub struct SeatView {
     pub company_requests: Option<bool>,
 }
 
+#[derive(FromRow)]
+pub(crate) struct DirectoryRow {
+    #[sqlx(flatten)]
+    pub seat: SeatView,
+    assignment_team: Uuid,
+    assignment_revision: i64,
+    assignment_model: Option<Json<openemployee_domain::integrations::ModelProfile>>,
+}
+
+impl DirectoryRow {
+    pub(crate) fn assignment_revision(&self) -> Option<i64> {
+        self.assignment_model
+            .as_ref()
+            .filter(|model| {
+                model.available_to(self.assignment_team, self.seat.id)
+                    && model.data.permits("human.request")
+                    && model.max_call_micros.is_some()
+            })
+            .map(|_| self.assignment_revision)
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize, FromRow, PartialEq)]
 pub struct TaskView {
     pub id: Uuid,
@@ -149,6 +171,8 @@ pub struct TaskDetail {
     pub research_governing_changed: bool,
     #[serde(skip)]
     pub research_limit: Option<&'static str>,
+    #[serde(skip)]
+    pub research_selection: Option<&'static str>,
     pub can_review: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry_report_receipt: Option<Uuid>,
@@ -323,6 +347,9 @@ pub struct PendingReview {
     pub role_draft: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub requires_session_proof: bool,
+    #[sqlx(skip)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub source_review: Vec<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, FromRow)]
@@ -401,10 +428,10 @@ async fn result_check(
 pub struct Lease {
     pub(crate) seat_id: Uuid,
     pub(crate) task_id: Uuid,
-    token: Uuid,
+    pub(crate) token: Uuid,
     pub(crate) generation: i64,
     pub(crate) input: Value,
-    report_receipt: Option<Uuid>,
+    pub(crate) report_receipt: Option<Uuid>,
 }
 
 impl Lease {
@@ -585,8 +612,14 @@ impl StagedApproval {
         self
     }
 
-    pub(crate) async fn commit(self, mut tx: Tx<'_>) -> Result<(), Error> {
-        if self.reviewer.session.is_some()
+    pub(crate) async fn commit(self, tx: Tx<'_>) -> Result<(), Error> {
+        self.commit_from(tx, None).await
+    }
+
+    async fn commit_from(self, mut tx: Tx<'_>, device: Option<Uuid>) -> Result<(), Error> {
+        if let Some(device) = device {
+            crate::mobile::current_device(&mut tx, &self.reviewer, device).await?;
+        } else if self.reviewer.session.is_some()
             && let Err(error) = current_human(&mut tx, &self.reviewer).await
         {
             tx.rollback().await?;
@@ -672,7 +705,8 @@ pub(crate) async fn can_review(tx: &mut Tx<'_>, actor: Uuid, team: Uuid) -> Resu
 }
 
 pub(crate) async fn context(tx: &mut Tx<'_>, lease: &Lease) -> Result<Context, Error> {
-    let ctx = assigned_context(tx, lease).await?;
+    let mut ctx = assigned_context(tx, lease).await?;
+    crate::swarm::restrict_context(tx, lease, &mut ctx).await?;
     crate::task_evidence::validate(tx, lease.task_id).await?;
     Ok(ctx)
 }
@@ -996,14 +1030,45 @@ impl Store {
         limit: u32,
     ) -> Result<(Vec<SeatView>, Option<Uuid>), Error> {
         let mut tx = self.pool.begin().await?;
-        let kind = current_human(&mut tx, human).await?;
         let limit = limit.clamp(1, 1000) as usize;
+        let mut rows = Self::directory_rows(&mut tx, human, after, None, limit + 1, false).await?;
+        tx.commit().await?;
+        let next = (rows.len() > limit).then(|| rows[limit - 1].seat.id);
+        rows.truncate(limit);
+        Ok((rows.into_iter().map(|row| row.seat).collect(), next))
+    }
+
+    pub(crate) async fn directory_rows(
+        tx: &mut Tx<'_>,
+        human: &Human,
+        after: Option<Uuid>,
+        only: Option<Uuid>,
+        limit: usize,
+        assignment_status: bool,
+    ) -> Result<Vec<DirectoryRow>, Error> {
+        let kind = current_human(tx, human).await?;
+        let assignment_status = assignment_status
+            && crate::live::controls(tx)
+                .await?
+                .allows_source("human.request");
         // Resolve the cursor inside the same visible roster as the returned
         // records. A hidden or revoked employee must not reveal a sort position.
-        let mut rows: Vec<SeatView> = sqlx::query_as(
+        let rows = sqlx::query_as(
             "WITH visible AS NOT MATERIALIZED (
              SELECT s.id,s.name,s.role,s.role_digest,s.mode,s.paused,s.release_pending,
               NOT p.enabled AS disabled,
+              s.team_id AS assignment_team,s.control_revision AS assignment_revision,
+              CASE WHEN $6 AND p.enabled AND NOT s.paused AND NOT s.release_pending
+                AND s.mode<>'replay' AND s.primary_model IS NOT NULL
+                AND EXISTS(SELECT FROM company_spend WHERE singleton)
+                AND EXISTS(SELECT FROM seat_spend b WHERE b.seat_id=s.id) THEN
+                (SELECT mp.profile FROM model_profiles mp WHERE mp.enabled
+                    AND (mp.unavailable_until IS NULL OR mp.unavailable_until<=statement_timestamp())
+                    AND (mp.id=s.primary_model OR (mp.id=s.fallback_model AND EXISTS(
+                        SELECT FROM model_replay_checks rc WHERE rc.profile_id=mp.id
+                        AND rc.role=s.role AND rc.role_digest=s.role_digest)))
+                    ORDER BY (mp.id=s.primary_model) DESC LIMIT 1)
+                END AS assignment_model,
               (p.enabled AND ($2='admin' OR s.company_requests OR seat_request_granted(s.id,$1))) AS can_assign,
               CASE WHEN p.enabled AND ($2='admin' OR m.role IN ('owner','reviewer'))
                 THEN s.control_revision END AS control_revision,
@@ -1040,14 +1105,12 @@ impl Store {
              LEFT JOIN teams team ON team.id=q.team_id
              WHERE $2='admin' OR (p.enabled AND (s.public_profile OR m.role IS NOT NULL)))
              SELECT * FROM visible
-             WHERE $3::uuid IS NULL OR (name,id) > (SELECT name,id FROM visible WHERE id=$3)
+             WHERE ($5::uuid IS NULL OR id=$5)
+                AND ($3::uuid IS NULL OR (name,id) > (SELECT name,id FROM visible WHERE id=$3))
              ORDER BY name,id LIMIT $4")
-            .bind(human.id).bind(kind).bind(after).bind((limit+1) as i64)
-            .fetch_all(&mut *tx).await?;
-        tx.commit().await?;
-        let next = (rows.len() > limit).then(|| rows[limit - 1].id);
-        rows.truncate(limit);
-        Ok((rows, next))
+            .bind(human.id).bind(kind).bind(after).bind(limit as i64).bind(only).bind(assignment_status)
+            .fetch_all(&mut **tx).await?;
+        Ok(rows)
     }
 
     pub async fn submit(
@@ -1059,13 +1122,25 @@ impl Store {
         key: &str,
     ) -> Result<TaskView, Error> {
         let mut tx = self.pool.begin().await?;
-        let (mut task, created) = Self::submit_in(&mut tx, human, seat, title, input, key).await?;
+        let task = Self::submit_named_in(&mut tx, human, seat, title, input, key).await?;
+        tx.commit().await?;
+        Ok(task)
+    }
+
+    pub(crate) async fn submit_named_in(
+        tx: &mut Tx<'_>,
+        human: &Human,
+        seat: Uuid,
+        title: &str,
+        input: Value,
+        key: &str,
+    ) -> Result<TaskView, Error> {
+        let (mut task, created) = Self::submit_in(tx, human, seat, title, input, key).await?;
         // Only this entry point represents a new named assignment. Shared
         // intake also supports follow-ups, meetings and assistant handoffs.
         if created {
-            crate::issue_publication::on_assignment(&mut tx, &mut task).await?;
+            crate::issue_publication::on_assignment(tx, &mut task).await?;
         }
-        tx.commit().await?;
         Ok(task)
     }
 
@@ -1168,10 +1243,22 @@ impl Store {
         limit: u32,
     ) -> Result<Vec<TaskView>, Error> {
         let mut tx = self.pool.begin().await?;
-        let kind = current_human(&mut tx, human).await?;
+        let rows = Self::list_tasks_in(&mut tx, human, before, limit, None).await?;
+        tx.commit().await?;
+        Ok(rows)
+    }
+
+    pub(crate) async fn list_tasks_in(
+        tx: &mut Tx<'_>,
+        human: &Human,
+        before: Option<Uuid>,
+        limit: u32,
+        seat: Option<Uuid>,
+    ) -> Result<Vec<TaskView>, Error> {
+        let kind = current_human(tx, human).await?;
         let rows: Vec<TaskView> = sqlx::query_as(tasks_query!(
             " JOIN seats s ON s.id=t.seat_id
-             WHERE ($3::uuid IS NULL OR t.id < $3) AND
+             WHERE ($3::uuid IS NULL OR t.id < $3) AND ($5::uuid IS NULL OR t.seat_id=$5) AND
               ($2='admin' OR t.requester_id=$1 OR EXISTS(SELECT 1 FROM memberships m
                WHERE m.principal_id=$1 AND m.team_id=s.team_id))
              ORDER BY t.id DESC LIMIT $4"
@@ -1180,11 +1267,12 @@ impl Store {
         .bind(&kind)
         .bind(before)
         .bind(i64::from(limit.clamp(1, 100)))
-        .fetch_all(&mut *tx)
+        .bind(seat)
+        .fetch_all(&mut **tx)
         .await?;
         if kind == "admin" {
             log(
-                &mut tx,
+                tx,
                 human.id,
                 None,
                 "admin.task_listing",
@@ -1192,7 +1280,6 @@ impl Store {
             )
             .await?;
         }
-        tx.commit().await?;
         Ok(rows)
     }
 
@@ -1228,6 +1315,9 @@ impl Store {
                      OR EXISTS(SELECT FROM meeting_visits v WHERE v.task_id=t.id AND v.seat_id=s.id
                         AND v.task_revision=t.revision AND v.revoked_at IS NULL AND v.ended_at IS NULL
                         AND v.expires_at>statement_timestamp())
+                     OR EXISTS(SELECT FROM meeting_retention g JOIN meeting_visits v ON v.id=g.visit_id
+                        WHERE v.task_id=t.id AND v.seat_id=s.id AND v.team_id=s.team_id
+                          AND v.revoked_at IS NULL AND g.withdrawn_at IS NULL AND g.expires_at>statement_timestamp())
                      OR EXISTS(SELECT FROM meeting_promises p JOIN meeting_visits v ON v.id=p.visit_id
                         WHERE p.task_id=t.id AND v.task_id=t.id AND v.seat_id=s.id
                           AND v.team_id=s.team_id
@@ -1365,7 +1455,7 @@ impl Store {
         {
             review = None;
         }
-        if live && let Some(pending) = &review {
+        if let Some(pending) = &mut review {
             let policy: Option<i64> = sqlx::query_scalar(
                 "SELECT p.policy_revision FROM proposals p JOIN seats s
                   ON s.id=$2 AND s.policy_revision=p.policy_revision
@@ -1377,16 +1467,28 @@ impl Store {
             .fetch_optional(&mut *tx)
             .await?;
             if let Some(policy) = policy {
-                let base = crate::task_evidence::effect_digest(
+                let binding = crate::task_evidence::effect_binding(
                     &mut tx,
                     task_id,
+                    Some(&pending.effect),
                     pending.effect.digest(task_id, task.revision, policy),
                 )
                 .await?;
-                match crate::live::selected_digest(&mut tx, task.seat_id, &pending.effect, base)
+                let checked = if live {
+                    crate::live::selected_digest(
+                        &mut tx,
+                        task.seat_id,
+                        &pending.effect,
+                        binding.digest,
+                    )
                     .await
-                {
-                    Ok(current) if current == pending.digest => {}
+                } else {
+                    Ok(binding.digest)
+                };
+                match checked {
+                    Ok(current) if current == pending.digest => {
+                        pending.source_review = binding.reasons
+                    }
                     Ok(_)
                     | Err(
                         Error::Denied | Error::Conflict(_) | Error::Invalid(_) | Error::Domain(_),
@@ -1568,6 +1670,7 @@ impl Store {
             research_brief: research.finding,
             research_governing_changed,
             research_limit: research.limit,
+            research_selection: research.selection,
             research_gaps: research.gaps,
             research_labels: research.labels,
             research_units: research.units,
@@ -1693,12 +1796,13 @@ impl Store {
     async fn claim_mode(&self, replay: Option<bool>) -> Result<Option<Lease>, Error> {
         self.release_due_waits(replay).await?;
         self.sweep_expired().await?;
+        self.advance_due_swarms(replay).await?;
         let mut tx = self.pool.begin().await?;
         let candidate: Option<(Uuid,Uuid)> = sqlx::query_as(
             "SELECT s.id,s.principal_id FROM seats s JOIN principals p ON p.id=s.principal_id
              JOIN LATERAL (SELECT priority,ready_at,id,
                            EXISTS(SELECT FROM discovered_work d WHERE d.task_id=t.id) AS discovered
-                           FROM tasks t WHERE seat_id=s.id AND state='queued'
+                           FROM tasks t WHERE seat_id=s.id AND state='queued' AND swarm_task_ready(t.id)
                            AND NOT EXISTS(SELECT 1 FROM active_task_transforms d WHERE d.task_id=t.id AND d.blocked_by IS NOT NULL)
                            AND ready_at<=clock_timestamp() AND NOT EXISTS(SELECT 1 FROM tracker_links k WHERE k.task_id=t.id AND
                            (k.suspended OR k.synced_at IS NULL OR k.synced_at<=clock_timestamp()-interval '90 seconds'))
@@ -1717,7 +1821,7 @@ impl Store {
         let task: Option<(Uuid,Value,Option<Uuid>)> = sqlx::query_as(
             "SELECT id,input,(SELECT r.receipt_id FROM outcome_report_retries r
                  WHERE r.task_id=t.id AND r.revision=t.revision)
-             FROM tasks t WHERE seat_id=$1 AND state='queued' AND ready_at<=clock_timestamp()
+             FROM tasks t WHERE seat_id=$1 AND state='queued' AND ready_at<=clock_timestamp() AND swarm_task_ready(t.id)
              AND NOT EXISTS(SELECT 1 FROM active_task_transforms d WHERE d.task_id=t.id AND d.blocked_by IS NOT NULL)
              AND NOT EXISTS(SELECT 1 FROM tracker_links k WHERE k.task_id=t.id AND
                  (k.suspended OR k.synced_at IS NULL OR k.synced_at<=clock_timestamp()-interval '90 seconds'))
@@ -1767,7 +1871,18 @@ impl Store {
         }))
     }
 
-    pub async fn propose(&self, lease: &Lease, mut effect: Effect) -> Result<Uuid, Error> {
+    pub async fn propose(&self, lease: &Lease, effect: Effect) -> Result<Uuid, Error> {
+        self.propose_in(self.pool.begin().await?, lease, effect, None)
+            .await
+    }
+
+    pub(crate) async fn propose_in(
+        &self,
+        mut tx: Tx<'_>,
+        lease: &Lease,
+        mut effect: Effect,
+        child: Option<(&Human, Uuid, Uuid)>,
+    ) -> Result<Uuid, Error> {
         use openemployee_domain::presets::{issue_comment, jira_comment, linear_comment};
         if lease.report_receipt().is_some()
             || lease.private_review()
@@ -1778,8 +1893,20 @@ impl Store {
             return Err(Error::Denied);
         }
         effect.check()?;
-        let mut tx = self.pool.begin().await?;
         let ctx = context(&mut tx, lease).await?;
+        if let Some((human, id, token)) = child {
+            current_human(&mut tx, human).await?;
+            sqlx::query(
+                "SELECT 1 FROM swarm_children WHERE id=$1 AND lease_token=$2
+                         AND task_id=$3 AND state='running' FOR SHARE",
+            )
+            .bind(id)
+            .bind(token)
+            .bind(lease.task_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(Error::Denied)?;
+        }
         if !ctx.role.capabilities.contains(&effect.capability) {
             return Err(Error::Denied);
         }
@@ -1805,8 +1932,10 @@ impl Store {
         {
             return Err(Error::Invalid("issue comment text"));
         }
+        crate::swarm::check_action(&mut tx, lease, &effect, None).await?;
         let digest = effect.digest(lease.task_id, ctx.revision, ctx.policy_revision);
-        let digest = crate::task_evidence::effect_digest(&mut tx, lease.task_id, digest).await?;
+        let digest =
+            crate::task_evidence::effect_digest(&mut tx, lease.task_id, &effect, digest).await?;
         let digest = if ctx.mode == "replay" {
             digest
         } else {
@@ -1827,6 +1956,7 @@ impl Store {
         .bind(Json(effect))
         .execute(&mut *tx)
         .await?;
+        crate::swarm::link(&mut tx, lease.task_id, id).await?;
         log(
             &mut tx,
             ctx.agent,
@@ -1892,9 +2022,33 @@ impl Store {
         digest: &str,
         verify: impl AsyncFnOnce(&crate::OperationAccess, &Effect) -> bool,
     ) -> Result<(), Error> {
+        self.approve_after_read(human, None, id, digest, verify)
+            .await
+    }
+
+    pub async fn approve_mobile_review(
+        &self,
+        human: &Human,
+        device: Uuid,
+        id: Uuid,
+        digest: &str,
+        verify: impl AsyncFnOnce(&crate::OperationAccess, &Effect) -> bool,
+    ) -> Result<(), Error> {
+        self.approve_after_read(human, Some(device), id, digest, verify)
+            .await
+    }
+
+    async fn approve_after_read(
+        &self,
+        human: &Human,
+        device: Option<Uuid>,
+        id: Uuid,
+        digest: &str,
+        verify: impl AsyncFnOnce(&crate::OperationAccess, &Effect) -> bool,
+    ) -> Result<(), Error> {
         let mut tx = self.pool.begin().await?;
         let check = match Self::approve_or_check(&mut tx, human, id, digest, None).await {
-            Ok(ApprovalStep::Staged(approval)) => return approval.commit(tx).await,
+            Ok(ApprovalStep::Staged(approval)) => return approval.commit_from(tx, device).await,
             Ok(ApprovalStep::ReadAssignment(check)) => check,
             Err(error) => {
                 tx.rollback().await?;
@@ -1910,7 +2064,7 @@ impl Store {
         }
         let mut tx = self.pool.begin().await?;
         match Self::approve_or_check(&mut tx, human, id, digest, Some(&access)).await {
-            Ok(ApprovalStep::Staged(approval)) => approval.commit(tx).await,
+            Ok(ApprovalStep::Staged(approval)) => approval.commit_from(tx, device).await,
             Ok(ApprovalStep::ReadAssignment(_)) => {
                 tx.rollback().await?;
                 Err(Error::Denied)
@@ -1966,6 +2120,7 @@ impl Store {
         }
         crate::task_evidence::validate(tx, task).await?;
         crate::peer_delegation::approval(tx, human, task).await?;
+        crate::swarm::review(tx, human, task, id).await?;
         if effect.capability == openemployee_domain::presets::jobs::confluence::RESTORE {
             crate::live::inverse::require_owner(tx, human, team).await?;
             crate::live::inverse::check(tx, seat, task, &effect, None).await?;
@@ -1986,9 +2141,13 @@ impl Store {
                 "approval does not match the currently pending action",
             ));
         }
-        let base =
-            crate::task_evidence::effect_digest(tx, task, effect.digest(task, revision, policy))
-                .await?;
+        let base = crate::task_evidence::effect_digest(
+            tx,
+            task,
+            &effect,
+            effect.digest(task, revision, policy),
+        )
+        .await?;
         if crate::live::selected_digest(tx, seat, &effect, base).await? != digest {
             return Err(Error::Conflict("the reviewed action has changed"));
         }
@@ -2044,14 +2203,15 @@ impl Store {
             .bind(id).bind(lease.task_id).fetch_optional(&mut *tx).await?.ok_or(Error::NotFound)?;
         let effect = proposal.effect.0;
         FixtureChange::from_effect(&effect)?;
+        let binding = crate::task_evidence::effect_binding(
+            &mut tx,
+            lease.task_id,
+            Some(&effect),
+            effect.digest(lease.task_id, ctx.revision, proposal.policy_revision),
+        )
+        .await?;
         if proposal.revision != ctx.revision
-            || crate::task_evidence::effect_digest(
-                &mut tx,
-                lease.task_id,
-                effect.digest(lease.task_id, ctx.revision, proposal.policy_revision),
-            )
-            .await?
-                != proposal.digest
+            || binding.digest != proposal.digest
             || !ctx.role.capabilities.contains(&effect.capability)
         {
             return Err(Error::Conflict(
@@ -2069,8 +2229,11 @@ impl Store {
             return Err(Error::Denied);
         }
         let mut grants: Vec<_> = grants.into_iter().map(|g| g.0).collect();
+        let swarm_review = crate::swarm::check_action(&mut tx, lease, &effect, Some(id)).await?;
         for grant in &mut grants {
-            grant.require_review |= rules.require_review.contains(&grant.capability);
+            grant.require_review |= binding.review()
+                || swarm_review
+                || rules.require_review.contains(&grant.capability);
         }
         let review =
             crate::live::current_review(&mut tx, lease, proposal.id, &rules, &effect.capability)
@@ -2167,12 +2330,71 @@ impl Store {
     pub async fn apply_fixture(&self, lease: &Lease, permit: &Permit) -> Result<bool, Error> {
         let mut tx = self.pool.begin().await?;
         let ctx = context(&mut tx, lease).await?;
-        let allowed:bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM attempts a JOIN proposals p ON p.id=a.proposal_id
-              WHERE a.id=$1 AND p.id=$2 AND p.task_id=$3 AND p.policy_revision=$4 AND a.outcome='dispatching' AND a.generation=$5)")
+        let digest:String = sqlx::query_scalar(
+            "SELECT p.digest FROM attempts a JOIN proposals p ON p.id=a.proposal_id
+              WHERE a.id=$1 AND p.id=$2 AND p.task_id=$3 AND p.policy_revision=$4 AND a.outcome='dispatching' AND a.generation=$5
+                AND p.effect=$6 AND p.state='dispatching' AND p.revision=$7 AND a.seat_id=$8 FOR SHARE OF a,p")
             .bind(permit.attempt_id).bind(permit.proposal_id).bind(lease.task_id).bind(ctx.policy_revision)
-            .bind(lease.generation).fetch_one(&mut *tx).await?;
-        if !allowed || ctx.mode != "replay" {
+            .bind(lease.generation).bind(Json(&permit.effect)).bind(ctx.revision).bind(lease.seat_id)
+            .fetch_optional(&mut *tx).await?.ok_or(Error::Denied)?;
+        let binding = crate::task_evidence::effect_binding(
+            &mut tx,
+            lease.task_id,
+            Some(&permit.effect),
+            permit
+                .effect
+                .digest(lease.task_id, ctx.revision, ctx.policy_revision),
+        )
+        .await?;
+        let rules = crate::live::controls(&mut tx).await?;
+        if ctx.mode != "replay"
+            || !ctx.role.capabilities.contains(&permit.effect.capability)
+            || binding.digest != digest
+            || !rules.allows_effect(&permit.effect.capability)
+        {
+            return Err(Error::Denied);
+        }
+        let review = crate::live::current_review(
+            &mut tx,
+            lease,
+            permit.proposal_id,
+            &rules,
+            &permit.effect.capability,
+        )
+        .await?;
+        let swarm =
+            crate::swarm::check_action(&mut tx, lease, &permit.effect, Some(permit.proposal_id))
+                .await?;
+        let mut grants: Vec<Grant> = sqlx::query_scalar::<_, Json<Grant>>(
+            "SELECT grant_spec FROM grants WHERE seat_id=$1 AND revoked_at IS NULL FOR SHARE",
+        )
+        .bind(lease.seat_id)
+        .fetch_all(&mut *tx)
+        .await?
+        .into_iter()
+        .map(|g| g.0)
+        .collect();
+        for grant in &mut grants {
+            grant.require_review |=
+                binding.review() || swarm || rules.require_review.contains(&grant.capability);
+        }
+        if authorize(
+            &permit.effect,
+            Authority {
+                mode: parse_mode(&ctx.mode)?,
+                effect_kind: EffectKind::Write,
+                fixture_tool: true,
+                policy_revision: ctx.policy_revision,
+                current_policy_revision: ctx.policy_revision,
+                digest: &digest,
+                grants: &grants,
+                review: review.as_ref(),
+                now: sqlx::query_scalar("SELECT clock_timestamp()")
+                    .fetch_one(&mut *tx)
+                    .await?,
+            },
+        )? != Decision::Simulate
+        {
             return Err(Error::Denied);
         }
         let change = FixtureChange::from_effect(&permit.effect)?;

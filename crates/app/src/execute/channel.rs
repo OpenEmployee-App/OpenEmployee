@@ -35,6 +35,16 @@ impl ChannelReader for AlternateChannel {
 async fn channel_adapter_cannot_change_resource_or_fall_back_to_an_ordinary_connection(
     pool: sqlx::PgPool,
 ) {
+    channel_read(pool, Preset::Teams, "team-1/channel-7").await;
+}
+
+#[sqlx::test(migrator = "openemployee_store::MIGRATOR")]
+#[ignore = "requires disposable PostgreSQL"]
+async fn slack_channel_read_uses_the_granted_channel_and_minimizes_the_receipt(pool: sqlx::PgPool) {
+    channel_read(pool, Preset::Slack, "channel-7").await;
+}
+
+async fn channel_read(pool: sqlx::PgPool, preset: Preset, resource: &str) {
     let path = std::env::temp_dir().join(format!("oe-channel-{}", Uuid::new_v4()));
     let mut keyfile = std::fs::OpenOptions::new()
         .write(true)
@@ -49,12 +59,21 @@ async fn channel_adapter_cannot_change_resource_or_fall_back_to_an_ordinary_conn
     let calls = requests.clone();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    let slack_calls = requests.clone();
     let app = Router::new().route(
         "/teams/team-1/channels/channel-7",
         get(move |headers: HeaderMap| {
             calls.fetch_add(1, Ordering::SeqCst);
             assert_eq!(headers["authorization"], "Bearer ordinary-fixture");
-            async { Json(json!({"id":"channel-7","displayName":"Operations"})) }
+            async { Json(json!({"id":"channel-7","displayName":"Operations","description":"private"})) }
+        }),
+    ).route(
+        "/conversations.info",
+        get(move |headers: HeaderMap, uri: axum::http::Uri| {
+            slack_calls.fetch_add(1, Ordering::SeqCst);
+            assert_eq!(headers["authorization"], "Bearer ordinary-fixture");
+            assert_eq!(uri.query(), Some("channel=channel-7"));
+            async { Json(json!({"ok":true,"channel":{"id":"channel-7","name":"operations","topic":"private"}})) }
         }),
     );
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -70,10 +89,10 @@ async fn channel_adapter_cannot_change_resource_or_fall_back_to_an_ordinary_conn
             NewConnection {
                 team_id: Some(team),
                 label: "Team channels".into(),
-                provider: "teams".into(),
+                provider: preset.provider().into(),
                 endpoint,
                 credential: Some("ordinary-fixture".into()),
-                operations: Preset::Teams.operations(),
+                operations: preset.operations(),
             },
             Some(&key),
         )
@@ -81,7 +100,7 @@ async fn channel_adapter_cannot_change_resource_or_fall_back_to_an_ordinary_conn
         .unwrap()
         .id;
     let grant:Grant=serde_json::from_value(json!({
-        "capability":"chat.channel.read","connection":connection,"resource":"team-1/channel-7","require_review":false
+        "capability":"chat.channel.read","connection":connection,"resource":resource,"require_review":false
     })).unwrap();
     let binding = store.allow_binding(&admin, team, grant).await.unwrap();
     let mut pack: RolePack =
@@ -124,7 +143,7 @@ async fn channel_adapter_cannot_change_resource_or_fall_back_to_an_ordinary_conn
         let lease = store.claim_live().await.unwrap().unwrap();
         let effect =
             serde_json::from_value(json!({"capability":"chat.channel.read","arguments":{},
-            "target":{"connection":connection,"resource":"team-1/channel-7"}}))
+            "target":{"connection":connection,"resource":resource}}))
             .unwrap();
         let proposal = store.propose(&lease, effect).await.unwrap();
         let result = Box::pin(runtime.dispatch_proposal(&store, &lease, Some(&key), proposal))
@@ -138,8 +157,47 @@ async fn channel_adapter_cannot_change_resource_or_fall_back_to_an_ordinary_conn
         } else {
             assert!(matches!(result, Step::Verified { .. }));
             assert_eq!(requests.load(Ordering::SeqCst), 1);
-            assert_eq!(detail.receipts[0].evidence["id"], "channel-7");
+            let expected = if matches!(preset, Preset::Slack) {
+                json!({"ok":true,"channel":{"id":"channel-7","name":"operations"}})
+            } else {
+                json!({"id":"channel-7","displayName":"Operations"})
+            };
+            assert_eq!(detail.receipts[0].evidence, expected);
         }
     }
     server.abort();
+}
+
+#[test]
+fn channel_read_refuses_provider_errors_wrong_targets_and_incomplete_metadata() {
+    for (provider, resource, body) in [
+        ("teams", "t/c", json!({"id":"other","displayName":"Team"})),
+        (
+            "teams",
+            "t/c",
+            json!({"id":"c","displayName":"Team","error":"refused"}),
+        ),
+        (
+            "slack",
+            "c",
+            json!({"ok":false,"channel":{"id":"c","name":"team"}}),
+        ),
+        (
+            "slack",
+            "c",
+            json!({"ok":true,"channel":{"id":"other","name":"team"}}),
+        ),
+        (
+            "slack",
+            "c",
+            json!({"ok":true,"channel":{"id":"c","name":" "}}),
+        ),
+    ] {
+        let effect = serde_json::from_value(json!({
+            "capability":"chat.channel.read","arguments":{},
+            "target":{"connection":Uuid::new_v4(),"resource":resource}
+        }))
+        .unwrap();
+        assert!(jobs::proof(provider, &effect, body).is_none());
+    }
 }

@@ -14,6 +14,11 @@ const LABELS: &[&[&str]] = &[
         "retired",
         "pending approval",
         "not in force",
+        "no longer in force",
+        "not yet in force",
+        "not yet approved",
+        "not for operational use",
+        "for discussion only",
     ],
     &["borrador", "archivado", "retirado"],
     &["brouillon", "archivé", "retiré"],
@@ -24,6 +29,23 @@ const LABELS: &[&[&str]] = &[
     &["초안", "보관됨", "철회됨"],
     &["مسودة", "مؤرشف", "مسحوب"],
     &["मसौदा", "संग्रहीत", "वापस लिया गया"],
+];
+
+// Keep the subject separate so an explicit search for the status preserves
+// ordinary ranking. A notice about a previous or different version is not
+// a withdrawal of the current one.
+const WITHDRAWALS: &[(&str, &str)] = &[
+    ("este procedimiento ", "ya no está en vigor"),
+    ("cette procédure ", "n’est plus en vigueur"),
+    ("cette procédure ", "n'est plus en vigueur"),
+    ("dieses verfahren ist ", "nicht mehr gültig"),
+    ("este procedimento ", "não está mais em vigor"),
+    ("本规程", "已失效"),
+    ("この手順は", "失効しました"),
+    ("이 절차는 ", "더 이상 유효하지 않습니다"),
+    ("هذا الإجراء ", "لم يعد ساريًا"),
+    ("هذا الإجراء ", "لم يعد ساريا"),
+    ("यह प्रक्रिया ", "अब लागू नहीं है"),
 ];
 
 fn contains_term(text: &str, term: &str) -> bool {
@@ -75,6 +97,44 @@ fn disclaimer(text: &str) -> bool {
     LABELS.iter().any(|labels| labels.contains(&value))
 }
 
+fn opening_notice(text: &str) -> bool {
+    if disclaimer(text) {
+        return true;
+    }
+    // Some exports flatten a withdrawal notice and the obsolete instructions
+    // onto one line. Match only a complete self-description, never a quotation
+    // or a status of another document, shipment or employee.
+    let sentence = text
+        .split(['.', '。', '؛', ';', '।'])
+        .next()
+        .unwrap_or_default()
+        .trim();
+    if sentence.len() > 160 {
+        return false;
+    }
+    let sentence = sentence.to_lowercase();
+    if WITHDRAWALS
+        .iter()
+        .any(|&(subject, status)| sentence.strip_prefix(subject) == Some(status))
+    {
+        return true;
+    }
+    [
+        "this document is ",
+        "this procedure is ",
+        "this policy is ",
+        "this notice is ",
+        "this version is ",
+        "this edition is ",
+    ]
+    .iter()
+    .any(|prefix| {
+        sentence
+            .strip_prefix(prefix)
+            .is_some_and(|status| LABELS[0].contains(&status))
+    })
+}
+
 // Require a labelled edition, not a passing mention of a draft in prose.
 fn edition(hit: &KnowledgeHit) -> Option<&str> {
     if hit.authority != "procedure" || hit.precedence.is_some() {
@@ -118,7 +178,7 @@ fn edition(hit: &KnowledgeHit) -> Option<&str> {
     hit.excerpt
         .lines()
         .next()
-        .is_some_and(disclaimer)
+        .is_some_and(opening_notice)
         .then_some(title)
 }
 
@@ -162,6 +222,9 @@ fn historical(query: &str) -> bool {
         .iter()
         .chain(OTHER)
         .any(|labels| labels.iter().any(|word| contains_term(query, word)))
+        || WITHDRAWALS
+            .iter()
+            .any(|&(_, status)| contains_term(query, status))
 }
 
 // Keep requested details such as branch names and dates. A nearby document
@@ -277,6 +340,47 @@ fn comparable(a: &KnowledgeHit, b: &KnowledgeHit) -> bool {
         && a.effective_until == b.effective_until
 }
 
+// A close semantic match for unit P470 is not a match for unit P47.
+// Only trade slots within the same section when the question explicitly
+// names a unique compact code, preserving every other requested detail.
+fn subject_match(rows: &[KnowledgeHit], query: &str) -> Option<usize> {
+    let first = rows.first()?;
+    let separator = |c: char| !c.is_alphanumeric() && !matches!(c, '-' | '_');
+    let mut codes = query.split(separator).filter(|word| {
+        word.len() >= 3
+            && word.contains(char::is_alphabetic)
+            && word.contains(|c: char| c.is_ascii_digit())
+    });
+    let code = codes.next()?;
+    let contains_code = |s: &str| s.to_lowercase().split(separator).any(|token| token == code);
+    if codes.next().is_some()
+        || query.trim_matches(|c: char| !c.is_alphanumeric()) == code
+        || code.contains(['-', '_'])
+        || query.contains("://")
+        || historical(query)
+        || first.authority != "procedure"
+        || first.precedence.is_some()
+        || needs_neighbor(first)
+        || contains_term(query, &first.external_id.to_lowercase())
+        || contains_code(&first.title)
+        || contains_code(&first.locator)
+        || contains_code(&first.excerpt)
+    {
+        return None;
+    }
+    rows.iter()
+        .enumerate()
+        .skip(1)
+        .take_while(|(_, other)| other.precedence.is_none())
+        .find(|(_, other)| {
+            comparable(first, other)
+                && !needs_neighbor(other)
+                && contains_code(&other.excerpt)
+                && retains_terms(query, first, other)
+        })
+        .map(|(index, _)| index)
+}
+
 fn copy_of_any(item: &KnowledgeHit, shown: &[KnowledgeHit]) -> bool {
     item.authority == "procedure"
         && item.excerpt.contains([':', '：', '='])
@@ -355,6 +459,10 @@ pub(super) fn swaps(rows: &[KnowledgeHit], query: &str) -> Vec<(usize, usize)> {
     let mut result = Vec::new();
     let mut taken = vec![false; rows.len()];
     let query = query.to_lowercase();
+    if let Some(index) = subject_match(rows, &query) {
+        result.push((0, index));
+        taken[index] = true;
+    }
     for (index, before) in rows.iter().enumerate() {
         let form = pending_form(before);
         let Some(title) = edition(before).or_else(|| form.as_ref().map(|_| before.title.as_str()))
@@ -465,5 +573,57 @@ mod tests {
             disputed_neighbor(&rows, "Historical warehouse dispatch desk"),
             None
         );
+    }
+
+    #[test]
+    fn an_opening_withdrawal_is_local_to_its_own_edition() {
+        for (notice, status) in [
+            (
+                "This procedure is no longer in force.",
+                "no longer in force",
+            ),
+            (
+                "Este procedimiento ya no está en vigor.",
+                "ya no está en vigor",
+            ),
+            (
+                "Cette procédure n’est plus en vigueur.",
+                "n’est plus en vigueur",
+            ),
+            (
+                "Dieses Verfahren ist nicht mehr gültig.",
+                "nicht mehr gültig",
+            ),
+            (
+                "Este procedimento não está mais em vigor.",
+                "não está mais em vigor",
+            ),
+            ("本规程已失效。", "已失效"),
+            ("この手順は失効しました。", "失効しました"),
+            (
+                "이 절차는 더 이상 유효하지 않습니다.",
+                "더 이상 유효하지 않습니다",
+            ),
+            ("هذا الإجراء لم يعد ساريًا.", "لم يعد ساريًا"),
+            ("यह प्रक्रिया अब लागू नहीं है।", "अब लागू नहीं है"),
+        ] {
+            let old = hit(1, &format!("{notice} Dispatch at the blue gate."));
+            let other = hit(2, "Dispatch at the green gate.");
+            let mut pair = [old, other];
+            assert_eq!(swaps(&pair, "Dispatch"), [(0, 1)], "{notice}");
+            assert!(swaps(&pair, &format!("Dispatch {status}")).is_empty());
+            assert!(swaps(&pair, "Dispatch blue").is_empty());
+            pair[1].binding = Uuid::new_v4();
+            assert!(swaps(&pair, "Dispatch").is_empty());
+            assert!(!opening_notice(&format!("“{notice}”")));
+        }
+        for text in [
+            "This procedure is no longer in force for evening shifts.",
+            "Cette procédure est désormais approuvée.",
+            "El procedimiento anterior ya no está en vigor.",
+            "この手順は失効しましたか？",
+        ] {
+            assert!(!opening_notice(text), "{text}");
+        }
     }
 }

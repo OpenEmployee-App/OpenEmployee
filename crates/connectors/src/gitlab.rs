@@ -13,6 +13,7 @@ fn number(id: &str) -> Result<&str> {
 async fn page<T>(
     http: &Transport,
     path: &[&str],
+    route: PageRoute<'_>,
     params: &[(&str, &str)],
     current: u32,
     decode: impl Fn(&Value) -> Result<Option<T>>,
@@ -24,13 +25,16 @@ async fn page<T>(
             // GitLab v4 echoes the route ID and default filters in Link.
             // Validate them here; only the page number enters our next request.
             let mut allowed = params.to_vec();
-            match path {
-                ["projects", project, "issues"] => allowed.extend([
-                    ("id", *project),
-                    ("state", "all"),
-                    ("with_labels_details", "false"),
-                ]),
-                ["projects"] => allowed.extend([
+            match route {
+                PageRoute::ProjectIssues(project) => {
+                    number(project)?;
+                    allowed.extend([
+                        ("id", project),
+                        ("state", "all"),
+                        ("with_labels_details", "false"),
+                    ])
+                }
+                PageRoute::Projects => allowed.extend([
                     ("imported", "false"),
                     ("owned", "false"),
                     ("starred", "false"),
@@ -39,7 +43,6 @@ async fn page<T>(
                     ("with_issues_enabled", "false"),
                     ("with_merge_requests_enabled", "false"),
                 ]),
-                _ => return Err(Error::Malformed),
             }
             repository::next_url(&http.url(path)?, url, current, &allowed)
         })
@@ -94,11 +97,17 @@ async fn page<T>(
     })
 }
 
+enum PageRoute<'a> {
+    Projects,
+    ProjectIssues(&'a str),
+}
+
 pub(super) async fn discover(http: &Transport, cursor: Option<&str>) -> Result<Page<Collection>> {
     let n = numeric_page(cursor)?;
     page(
         http,
         &["projects"],
+        PageRoute::Projects,
         &[
             ("membership", "true"),
             ("simple", "true"),
@@ -153,9 +162,14 @@ async fn issues(
     if let Some(q) = query {
         params.extend([("search", q), ("in", "title,description")]);
     }
-    page(http, &["projects", collection, "issues"], &params, n, |r| {
-        document(r, collection)
-    })
+    page(
+        http,
+        &["projects", collection, "issues"],
+        PageRoute::ProjectIssues(collection),
+        &params,
+        n,
+        |r| document(r, collection),
+    )
     .await
 }
 

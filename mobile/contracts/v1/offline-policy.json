@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openemployee.app/contracts/mobile/offline-policy-v1.json",
+  "title": "OpenEmployee mobile offline policy",
+  "type": "object",
+  "required": ["cache_mode", "stale_after_seconds", "writes_require_online"],
+  "properties": {
+    "cache_mode": { "const": "read_only" },
+    "stale_after_seconds": { "type": "integer", "minimum": 0 },
+    "writes_require_online": { "const": true },
+    "reconcile_by": { "enum": ["task_revision", "approval_revision", "swarm_revision"] }
+  },
+  "additionalProperties": false
+}

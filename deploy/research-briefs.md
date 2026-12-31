@@ -6,9 +6,13 @@ first. In the Work Desk, choose the worker under **New task**, give the
 task a title and select **Read-only research**. Enter a question and the
 fields you want reported, such as `owner, due date`. Choose a **Research
 goal**. The default **Prepare a draft** covers facts, estimates and plans.
-Spaces in field names
-become underscores. In **Field types and instructions**, you can choose
-a format and explain exactly which fact to return. Leave **Any format**
+Choose **Assess a small case file** when you need the employee to distinguish
+a plan, a decision that needs a person, and an outcome supported by records.
+Choose **Reconcile a completed event** to require a particular completion
+record instead. All three produce private findings, not approvals.
+
+Spaces in field names become underscores. In **Field types and instructions**,
+you can choose a format and explain exactly which fact to return. Leave **Any format**
 selected for an ordinary scalar. Select **Request research** to assign
 the task.
 
@@ -100,6 +104,22 @@ yes/no and true/false can be returned as booleans. A number must be the
 whole quantity, without rounding, with consistent currency or percent
 marks across sources.
 
+For a plain register, put `ID`, `Record ID` or `Record` in the first
+column and name each other column once. Separate cells with tabs or
+vertical bars throughout. For example, **Copy depot and open from
+CN-30.** selects the second row here:
+
+```text
+Record ID | Depot      | Open
+CN-301    | Cove North | Yes
+CN-30     | Cove       | No
+```
+
+The identifier must match exactly. The check accepts up to 64 columns
+and 128 data rows with unique identifiers and the same number of cells
+on each row. A table with mixed delimiters, double quotes, repeated
+headers or an incomplete row cannot establish a copied value.
+
 A missing, repeated or disputed value goes to review. Other supported
 fields remain visible, including a zero count or a negative answer.
 Only a complete, unfiltered record cited by the worker can supply a value.
@@ -135,8 +155,8 @@ the type or removing the field clears the selection.
 }
 ```
 
-The named field must be a **Text**, **Record ID** or **Date** input with
-verbatim support. For a proposed reconciliation it must match a passage
+The named field must use **Exact source text** with **Text**, **Record ID**,
+**Date** or **Time (HH:MM)**. For a proposed reconciliation it must match a passage
 classified as a business record (`record`). The server checks that exact
 passage. A receipt number in a procedure, handbook, superseded record or
 email cannot take its place. Check that the receipt relates to the right
@@ -157,8 +177,17 @@ and each ID must occur only once. A link in prose, a repeated ID or
 value, a comparison, or a quote that is itself a linked ID needs a
 human check. The absence of a warning is not proof of completion.
 
+For a draft, ask about one delivery and use **Exact source text** without
+field descriptions or source labels. In a register headed
+`ID | Port | Arrival`, the employee might report the right port but
+quote the time from another delivery. The port stays visible and the
+time needs review. The check does not substitute a different time.
+For **Evidence of completion**, a quote from the wrong row stays visible
+for review but cannot establish the outcome.
+
 A register can also start each row with one reporting period: a day
-(`2026-08-15`), month (`2026-08`) or quarter (`2026-Q3`). For example,
+(`2026-08-15`), month (`2026-08`), quarter (`2026-Q3`) or a four-digit
+year under a `Year` heading. For example,
 if the rows are `2026-08 | Vale | Deferred` and `2026-09 | Vale | Reopened`,
 “Reopened” cannot settle a request for August. The employee desk withholds
 that answer before quote review, and a worker cannot reconcile on it.
@@ -236,7 +265,7 @@ when the answer should be copied directly:
 
 | Evidence check | Use for | What must match |
 |---|---|---|
-| **Exact source text** (`verbatim`) | Text, Record ID or Date | The complete value in one specific cited passage shown to the worker on this call. |
+| **Exact source text** (`verbatim`) | Text, Record ID, Date or Time (HH:MM) | The complete value in one specific cited passage shown to the worker on this call. |
 | **Number in a source** (`source_number`) | Whole number or Number | The value of one unambiguous quantity in a specific passage shown to the worker. |
 | **Reviewed calculation** (`calculation`) | Text, Whole number, Number or Yes or no | The attached calculation's final decimal display, exact numeric result or JSON boolean. |
 
@@ -246,6 +275,12 @@ For the example above, the passage must contain the literal date
 on standard checks if you want a normalized date or an interpretation.
 Even an exact match can be a meeting date rather than a contractual deadline.
 Check the record's meaning before relying on it.
+
+An exact text match must start and end at intact word and number
+boundaries in the cited passage. For example, `approved` alone cannot
+be copied from `pre-approved`. When a reviewer reopens an older draft,
+a clipped value loses its support and needs review. The original
+submission and independently supported fields are preserved.
 
 If a record contains several similar values, choose **Exact source text**
 or **Number in a source** and enter the **Source label** without its
@@ -259,7 +294,7 @@ Approved arrival: 2026-05-22
 enter `Approved arrival` to require `2026-05-22`. The corresponding
 field specification is
 `{"kind":"date","support":"verbatim","source_label":"Approved arrival"}`.
-The label is optional for text, record IDs, dates and source quantities. Use the exact
+The label is optional for text, record IDs, dates, times and source quantities. Use the exact
 capitalization, at most 120 UTF-8 bytes, no surrounding spaces, colon,
 control characters or line breaks. Changing the field type or evidence
 check clears the label. No additional model request is needed.
@@ -529,6 +564,23 @@ worker searches its own permitted sources and can perform further research
 within its usual allowance. It cannot submit an external action for this
 request, even when its normal job permits writes.
 
+**Assess a small case file** requests a case file automatically. Enter up to
+eight fields. You can set their types and describe each one. Leave evidence
+checks on **Standard checks**. To require exact source text, a checked
+quantity, a calculation or an attached source, use another research goal.
+The desk keeps those requirements until you change them. API callers can
+request the same assessment with `review_packet: true` and no `purpose`:
+
+```json
+{
+  "research_brief": {
+    "question": "Which finish is in force, and does the requested change need approval?",
+    "fields": ["requested_finish", "current_finish"],
+    "review_packet": true
+  }
+}
+```
+
 For a small case file, owners can bind a research duty to a single manually
 published collection. Select **Read a small case file first** or set
 `research_brief.review_packet` to `true` on a brief without attached
@@ -540,6 +592,40 @@ amendment even if the request mentions only
 the original agreement. Only records that fit and pass the content rules
 count toward the saved selection. If no extra record can be shown, the
 search allowance stays intact. Retries recheck access to the saved selection.
+
+When the complete permitted file is visible and no content filters apply,
+the worker drafts from that view or requests human review without repeating
+the lookup. An incomplete or filtered view does not get this shortcut. A
+complete file can still lack a required fact or approval.
+
+Selecting **Read a small case file first** on a draft or reconciliation
+changes retrieval only. It preserves your selected goal.
+
+The seat owner can separately enable **Check small case-file drafts a second
+time** in [Worker research](worker-research.md). For eligible briefs, a second
+call to the same model checks the proposed values against the same passages.
+Both calls count toward spending limits. If access changes or the second call
+fails, the first draft cannot be accepted. A second reading cannot override an
+escalation or provide human authorization. The reviewer still needs to check
+the source records, and only a verified receipt can establish an external
+action.
+
+When you open a twice-checked draft, **Check the citations** can flag
+a mismatch in the second reading. For example, the reader might name
+a rule for its recommendation but omit that rule from the final sources.
+It can also point to the wrong record for an identifier, or list a citation
+without explaining which value or recommendation it supports.
+
+If the request names a single ID, check that each cited approval applies
+to it. For example, a receipt for `PO-240` and an approval for `PO-2407`
+can both be readable. The approval names a different order. The notice
+asks you to check the connection; it does not discard either record.
+
+Compare the cited records with the requested facts and the decision
+separately. If necessary, request a revision and name the record to check.
+The notice never adds a citation, changes a value or changes the decision.
+Both readings can overlook the same amendment, so no notice does not mean
+the draft is correct.
 
 Assigned citations and reviewed calculations keep priority. A worker can
 still ask for `review_set` as its first investigation when available. Neither

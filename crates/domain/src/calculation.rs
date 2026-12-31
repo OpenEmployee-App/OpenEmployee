@@ -37,6 +37,19 @@ fn arabic_decimal(text: &str) -> Option<String> {
     Some(ascii)
 }
 
+// Preserve the original byte span in receipts. Only the exact arithmetic
+// parser and the complete-quantity check need the unsigned decimal body.
+fn dollar_debit(text: &str) -> Option<&str> {
+    const GAP: [char; 3] = [' ', '\u{a0}', '\u{202f}'];
+    let inner = text.strip_prefix('(')?.strip_suffix(')')?;
+    let marked = inner.strip_prefix(GAP).unwrap_or(inner).strip_prefix('$')?;
+    let amount = marked.strip_prefix(GAP).unwrap_or(marked);
+    let body = amount.strip_suffix(GAP).unwrap_or(amount);
+    body.bytes()
+        .all(|b| b.is_ascii_digit() || b == b',' || b == b'.')
+        .then_some(body)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Ratio {
     n: BigInt,
@@ -73,7 +86,9 @@ impl Ratio {
         if text.is_empty() || text.len() > 96 {
             return Err(malformed);
         }
-        let (negative, body) = if text.starts_with('(') && text.ends_with(')') {
+        let (negative, body) = if let Some(debit) = dollar_debit(text) {
+            (true, debit)
+        } else if text.starts_with('(') && text.ends_with(')') {
             (true, &text[1..text.len() - 1])
         } else if let Some(rest) = text.strip_prefix('-') {
             (true, rest)
@@ -82,9 +97,15 @@ impl Ratio {
         };
         let body = body.strip_prefix('$').unwrap_or(body);
         let percent = body.ends_with(['%', '\u{066a}']);
-        let body = body.strip_suffix(['%', '\u{066a}']).unwrap_or(body);
+        let body = if let Some(amount) = body.strip_suffix('%') {
+            amount
+                .strip_suffix([' ', '\u{a0}', '\u{202f}'])
+                .unwrap_or(amount)
+        } else {
+            body.strip_suffix('\u{066a}').unwrap_or(body)
+        };
         let normalized;
-        let body = if text.is_ascii() {
+        let body = if body.is_ascii() && !text.contains('\u{066a}') {
             body
         } else {
             normalized = arabic_decimal(body).ok_or(Error::Invalid("source decimal"))?;
@@ -263,8 +284,12 @@ pub enum Operator {
     Subtract,
     Multiply,
     Divide,
+    /// The magnitude is derived from the signed source, never a second input.
+    Absolute,
     /// Final result in percent units; arguments are ending and starting amounts.
     PercentageChange,
+    /// The same signed change per unit of the positive baseline.
+    RelativeChange,
     Sum,
     Average,
     Minimum,
@@ -322,7 +347,8 @@ impl Formula {
             use Operator::*;
             let aggregate = matches!(step.operator, Sum | Average | Minimum | Maximum | Count);
             if !(1..=MAX_INPUTS).contains(&step.arguments.len())
-                || (!aggregate && step.arguments.len() != 2)
+                || (!aggregate
+                    && step.arguments.len() != if step.operator == Absolute { 1 } else { 2 })
                 || (aggregate
                     && (step
                         .arguments
@@ -370,7 +396,8 @@ impl Formula {
                 }
                 Multiply => Ratio::checked(&a.n * &args[1].n, &a.d * &args[1].d)?,
                 Divide => Ratio::checked(&a.n * &args[1].d, &a.d * &args[1].n)?,
-                PercentageChange => {
+                Absolute => Ratio::checked(a.n.abs(), a.d.clone())?,
+                PercentageChange | RelativeChange => {
                     let start = &args[1];
                     if index + 1 != self.steps.len()
                         || !start.n.is_positive()
@@ -383,8 +410,12 @@ impl Formula {
                             "percentage change needs two amounts and a positive starting value",
                         ));
                     }
-                    // 100 * (end - start) / start, without rounding either operand.
-                    Ratio::checked((&a.n * &start.d - &start.n * &a.d) * 100u8, &a.d * &start.n)?
+                    let scale = if step.operator == PercentageChange {
+                        100u8
+                    } else {
+                        1
+                    };
+                    Ratio::checked((&a.n * &start.d - &start.n * &a.d) * scale, &a.d * &start.n)?
                 }
                 Sum | Average => {
                     let sum = args.iter().try_fold(Ratio::whole(0), |s, x| s.plus(x))?;
@@ -461,6 +492,28 @@ mod tests {
             ("-0.004", "0.00"),
         ] {
             assert_eq!(Ratio::decimal(text).unwrap().display(2), expected);
+        }
+    }
+
+    #[test]
+    fn magnitude_uses_one_signed_source_or_exact_intermediate() {
+        let mut change = formula(Subtract, vec![Input(0), Input(1)]);
+        change.steps.push(Step {
+            operator: Absolute,
+            arguments: vec![Prior(0)],
+        });
+        let result = change.evaluate(&numbers("2.125 5.75")).unwrap();
+        assert!(matches!(&result[0], ResultValue::Decimal {numerator, ..} if numerator == "-29"));
+        assert!(
+            matches!(&result[1], ResultValue::Decimal {numerator, denominator, ..}
+            if numerator == "29" && denominator == "8")
+        );
+        for args in [
+            vec![],
+            vec![Input(0), Input(0)],
+            vec![Operand::Constant(super::Constant::One)],
+        ] {
+            assert!(formula(Absolute, args).evaluate(&numbers("(85)")).is_err());
         }
     }
 

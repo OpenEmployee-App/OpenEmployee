@@ -348,12 +348,15 @@ export function mount({ panel, node, request, current, initial, requested, avail
       const summary = node("div", "", "review-sheet");
       summary.setAttribute("role", "status");
       const total = stats.approved + stats.pending + stats.unavailable + stats.changes_requested;
-      const ready = total > 0 && stats.approved === total && !stats.gaps;
+      const needsRedraft = view.readiness.redraft_required === true;
+      const ready = !needsRedraft && total > 0 && stats.approved === total && !stats.gaps;
       summary.classList.toggle("ready", stats.published || ready);
-      summary.append(node("strong", stats.published ? "Published" : ready ? "Ready for publication" :
+      summary.append(node("strong", stats.published ? "Published" : needsRedraft ? "New draft required" : ready ? "Ready for publication" :
         stats.changes_requested ? "Changes requested" : stats.unavailable ? "Review blocked" : "Review in progress"));
       if (stats.published) {
         summary.append(node("p", "Saved to the role library. Assigning an employee and granting tools are separate steps."));
+      } else if (needsRedraft) {
+        summary.append(node("p", "This handbook has missing or repeated topics. The original editor needs to generate a different draft from the saved answers in Role Studio before review."));
       } else {
         if (stats.gaps) {
           summary.append(node("p", "The original editor must resolve these gaps in the handbook:"));
@@ -388,7 +391,7 @@ export function mount({ panel, node, request, current, initial, requested, avail
         draft.append(row);
       }
       draft.append(node("h4", "Operating handbook"));
-      if ((author || expert) && !stats.published) {
+      if ((author || expert) && !stats.published && !needsRedraft) {
         draft.append(node("p", "Editing an entry clears its source links and the last practice result. The new version needs review.", "sharing-note"));
       }
       const decisionTopics = ["authority","budget","qualification"];
@@ -402,7 +405,7 @@ export function mount({ panel, node, request, current, initial, requested, avail
           row.append(node("small", source ? source.title + " / " + source.locator + " / " + source.revision
             : item ? label(item.kind) + " / " + ref : ref));
         }
-        if (editable(entry.topic) && !stats.published && !decisionTopics.includes(entry.topic)) {
+        if (editable(entry.topic) && !stats.published && !needsRedraft && !decisionTopics.includes(entry.topic)) {
           const edit = node("details");
           edit.append(node("summary", "Edit " + label(entry.topic)));
           const text = node("textarea"), gap = node("select");
@@ -447,7 +450,7 @@ export function mount({ panel, node, request, current, initial, requested, avail
         form(draft,"Record review",()=>submit({kind:"review",digest,approve:decision.value==="approved",note:note.value.trim()}))
           .prepend(field("Decision",decision),field("Review note",note));
       }
-      if(view.permission === "reviewer" && !view.can_review && !stats.published) {
+      if(view.permission === "reviewer" && !view.can_review && !stats.published && !needsRedraft) {
         draft.append(node("p", "Contributors cannot review their own work. Invite another reviewer."));
       }
       const publication = node("div");
@@ -458,7 +461,7 @@ export function mount({ panel, node, request, current, initial, requested, avail
         publication.append(node("p", "Adds this version to the role library. Tools and worker status stay unchanged."), publish);
       }
       draft.append(publication);
-      if (stats.next_expiry && !stats.published) deadline(ticket,requested,view.checked_at,stats.next_expiry,()=>{
+      if (stats.next_expiry && !stats.published && !needsRedraft) deadline(ticket,requested,view.checked_at,stats.next_expiry,()=>{
         publication.replaceChildren();
         summary.classList.remove("ready");
         summary.replaceChildren(node("strong","A review invitation expired."),node("p","Refresh this version before publishing."));

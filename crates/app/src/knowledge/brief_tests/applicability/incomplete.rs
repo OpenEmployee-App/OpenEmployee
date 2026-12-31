@@ -1,5 +1,7 @@
 use super::*;
 
+mod rows;
+
 const LABEL: &str = "North crate in May";
 
 async fn slip(f: &Fixture, name: &str, text: &str) -> Uuid {

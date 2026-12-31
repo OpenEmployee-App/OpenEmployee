@@ -1,6 +1,6 @@
 use anyhow::Context;
 use clap::{Parser, Subcommand};
-use openemployee_domain::RolePack;
+use openemployee_domain::{RolePack, swarm::SwarmPlan};
 use openemployee_store::Store;
 use std::{net::SocketAddr, path::PathBuf, time::Duration};
 
@@ -27,6 +27,7 @@ mod local_admin;
 mod mattermost;
 mod mcp;
 mod meetings;
+mod mobile_alerts;
 mod modules;
 mod onboarding;
 mod peer_delegation;
@@ -39,6 +40,7 @@ mod replay;
 mod review;
 mod rounds;
 mod slack;
+mod swarm_cli;
 mod teams;
 mod teams_delivery;
 mod tracker_notifications;
@@ -71,6 +73,8 @@ struct Args {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Deliver redacted decision alerts to subscribed, active operator devices.
+    MobileAlerts(mobile_alerts::Args),
     /// Inspect a pending action, or approve its exact reviewed digest.
     Review(review::Args),
     /// Prepare a workplace chat app and review its installation requirements.
@@ -123,6 +127,15 @@ enum Command {
     MigrationInventory,
     /// Validate a portable role manifest without credentials.
     ValidateRole { path: PathBuf },
+    /// Validate a bounded swarm plan and print its stable digest without credentials.
+    ValidateSwarm { path: PathBuf },
+    /// Inspect and control a bounded swarm in the local installation.
+    Swarm {
+        #[command(subcommand)]
+        action: swarm_cli::Action,
+        #[arg(long)]
+        token_file: PathBuf,
+    },
     /// Import a validated portable manifest with an authorized local session.
     RoleImport {
         path: PathBuf,
@@ -148,6 +161,10 @@ enum Command {
         require_activity_consent: bool,
         #[arg(long, default_value = "127.0.0.1:8080")]
         listen: SocketAddr,
+        /// Send fixed calculation reason codes to a private Unix datagram socket
+        /// during local qualification. Linux only; requires a loopback port of 0.
+        #[arg(long)]
+        calculation_observer: Option<PathBuf>,
         /// Maximum PostgreSQL connections for this API instance.
         #[arg(long, env = "OPENEMPLOYEE_API_DATABASE_CONNECTIONS",
               default_value_t = Store::DEFAULT_CONNECTIONS,
@@ -304,12 +321,34 @@ where
     F: FnOnce(Store, Option<std::sync::Arc<openemployee_store::Keyring>>, axum::Router) -> Fut,
     Fut: std::future::Future<Output = anyhow::Result<axum::Router>>,
 {
+    run_with_dispatch_and_alerts(assemble, reader, None).await
+}
+
+/// Apply the distribution's session check to the separate notification process.
+pub async fn run_with_dispatch_and_alerts<F, Fut>(
+    assemble: F,
+    reader: Option<std::sync::Arc<dyn ChannelReader>>,
+    alert_check: Option<openemployee_store::mobile::ManagedAlertCheck>,
+) -> anyhow::Result<()>
+where
+    F: FnOnce(Store, Option<std::sync::Arc<openemployee_store::Keyring>>, axum::Router) -> Fut,
+    Fut: std::future::Future<Output = anyhow::Result<axum::Router>>,
+{
     let Args {
         command,
         database_url,
         credential_key_file,
     } = Args::parse();
     match command {
+        Command::MobileAlerts(args) => {
+            let key = openemployee_store::Keyring::load(
+                credential_key_file
+                    .as_deref()
+                    .context("mobile alerts require the credential key")?,
+            )?;
+            let url = database_url.context("set DATABASE_URL or --database-url")?;
+            mobile_alerts::run(args, Store::open(&url).await?, key, alert_check).await?;
+        }
         Command::Review(args) => review::run(args).await?,
         Command::ChatSetup(args) => {
             chat_setup::run(args, database_url, credential_key_file).await?
@@ -432,6 +471,15 @@ where
             pack.validate()?;
             println!("{} {}", pack.role, pack.digest());
         }
+        Command::ValidateSwarm { path } => {
+            let plan: SwarmPlan = serde_json::from_slice(&std::fs::read(path)?)?;
+            plan.validate()?;
+            println!("{}", plan.digest());
+        }
+        Command::Swarm { action, token_file } => {
+            let url = database_url.context("set DATABASE_URL or --database-url")?;
+            swarm_cli::run(&url, action, &token_file, credential_key_file.as_deref()).await?;
+        }
         Command::RoleImport { path, token_file } => {
             let url = database_url.context("set DATABASE_URL or --database-url")?;
             let pack: RolePack = serde_json::from_slice(&std::fs::read(path)?)?;
@@ -467,11 +515,16 @@ where
         Command::Serve {
             require_activity_consent,
             listen,
+            calculation_observer,
             database_connections,
             search_concurrency,
             hybrid_search_concurrency,
             artifact_root,
         } => {
+            let observer = calculation_observer
+                .as_deref()
+                .map(|path| knowledge::CalculationObserver::connect(path, listen))
+                .transpose()?;
             let search_limit = search_concurrency.or(hybrid_search_concurrency);
             if search_limit.is_some_and(|n| n > database_connections) {
                 anyhow::bail!("search concurrency cannot exceed the API connection limit");
@@ -496,6 +549,10 @@ where
                 key.clone(),
                 artifacts::Artifacts(artifacts.clone()),
             );
+            let router = match observer {
+                Some(observer) => router.layer(axum::Extension(observer)),
+                None => router,
+            };
             let router = match search_limit {
                 Some(limit) => router.layer(axum::Extension(knowledge::SearchGate::new(
                     limit,

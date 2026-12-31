@@ -211,6 +211,26 @@ fn cost(body: &Value) -> Option<i64> {
         .and_then(nanos)
 }
 
+// Reserve the serialized input plus prompt framing and the requested
+// completion before dispatch. Unbounded and streaming bodies have no quote.
+fn token_reservation(request: &RequestBuilder) -> Option<u64> {
+    let built = request.try_clone()?.build().ok()?;
+    let bytes = built.body()?.as_bytes()?;
+    let payload: Value = serde_json::from_slice(bytes).ok()?;
+    let output = if payload.get("messages").is_some() {
+        payload
+            .get("max_completion_tokens")
+            .or_else(|| payload.get("max_tokens"))?
+            .as_u64()?
+    } else if payload.get("input").is_some() || payload.get("documents").is_some() {
+        0
+    } else {
+        return None;
+    };
+    let input = u64::try_from(bytes.len()).ok()?;
+    input.checked_add(512)?.checked_add(output)
+}
+
 impl Meter<'_> {
     pub async fn send<T>(
         self,
@@ -240,9 +260,15 @@ impl Meter<'_> {
         if window.is_some_and(|w| w.remaining().is_none()) {
             return Err(MeterFailure::WindowClosed);
         }
+        let ceiling = match self.origin {
+            CallOrigin::Task(_) | CallOrigin::Document(_) | CallOrigin::Vision(_) => {
+                token_reservation(&request)
+            }
+            _ => None,
+        };
         let meter = self
             .store
-            .start_model_call(self.profile, self.origin)
+            .start_bounded_model_call(self.profile, self.origin, ceiling)
             .await
             .map_err(MeterFailure::BeforeDispatch)?;
         // Admission may have waited on another transaction. Never start a
@@ -250,7 +276,17 @@ impl Meter<'_> {
         let request = if let Some(window) = window {
             let Some(left) = window.remaining() else {
                 self.store
-                    .finish_model_call(meter, CallStatus::Rejected, None, None)
+                    .finish_model_call(
+                        meter,
+                        CallStatus::Rejected,
+                        Some(TokenUsage {
+                            input: 0,
+                            output: 0,
+                            cached: None,
+                            reasoning: None,
+                        }),
+                        Some(0),
+                    )
                     .await
                     .map_err(MeterFailure::AfterDispatch)?;
                 return Err(MeterFailure::WindowClosed);

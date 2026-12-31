@@ -7,9 +7,33 @@ enum Period {
     Day,
     Month,
     Quarter,
+    Year,
 }
 
-fn kind(value: &str) -> Option<Period> {
+fn heading(line: &str) -> Option<Period> {
+    let (key, _) = line.split_once(['|', '\t'])?;
+    match key.trim().to_lowercase().as_str() {
+        "year" | "año" | "année" | "jahr" | "ano" | "年" | "年度" | "연도" | "السنة" | "वर्ष" => {
+            Some(Period::Year)
+        }
+        "month" | "mes" | "mois" | "monat" | "mês" | "月份" | "月" | "월" | "الشهر" | "महीना" => {
+            Some(Period::Month)
+        }
+        "date" | "day" | "fecha" | "datum" | "data" | "日期" | "日付" | "날짜" | "التاريخ"
+        | "तारीख" => Some(Period::Day),
+        "quarter" | "trimestre" | "quartal" | "季度" | "四半期" | "분기" | "الربع" | "तिमाही" => {
+            Some(Period::Quarter)
+        }
+        _ => None,
+    }
+}
+
+fn kind(value: &str, years: bool) -> Option<Period> {
+    // Four digits alone may be an amount or a stock number. Only a year
+    // column establishes their meaning; don't change normal month lookups.
+    if years && value.len() == 4 && value != "0000" && value.bytes().all(|b| b.is_ascii_digit()) {
+        return Some(Period::Year);
+    }
     let (year, part) = value.split_once('-')?;
     if year.len() != 4 || !year.bytes().all(|b| b.is_ascii_digit()) {
         return None;
@@ -24,16 +48,16 @@ fn kind(value: &str) -> Option<Period> {
     }
 }
 
-fn periods(text: &str) -> impl Iterator<Item = &str> {
+fn periods(text: &str, years: bool) -> impl Iterator<Item = &str> {
     text.split(|c: char| {
         (!c.is_alphanumeric() || super::prose(c)) && !matches!(c, '-' | '_' | '/' | '.')
     })
     .map(|token| token.trim_end_matches('.'))
-    .filter(|token| kind(token).is_some())
+    .filter(move |token| kind(token, years).is_some())
 }
 
-fn requested(question: &str) -> Option<&str> {
-    let mut keys = periods(question);
+pub(super) fn requested(question: &str, years: bool) -> Option<&str> {
+    let mut keys = periods(question, years);
     let target = keys.next()?;
     if keys.next().is_some() || question.matches(target).count() != 1 {
         return None;
@@ -64,11 +88,19 @@ pub(super) fn wrong_row(
     text: &str,
     quote: &str,
 ) -> bool {
-    let Some(target) = requested(question) else {
+    let mut rows = text
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .peekable();
+    let header = rows.peek().and_then(|row| heading(row));
+    let years = header == Some(Period::Year);
+    let Some(target) = requested(question, years) else {
         return false;
     };
-    if periods(title).next().is_some()
-        || periods(location).next().is_some()
+    let target_kind = kind(target, years);
+    if (header.is_some() && header != target_kind)
+        || periods(title, years).next().is_some()
+        || periods(location, years).next().is_some()
         || text.find(quote) != text.rfind(quote)
         || quote.trim().is_empty()
     {
@@ -78,19 +110,32 @@ pub(super) fn wrong_row(
     let mut seen = BTreeSet::new();
     let mut requested = None;
     let mut quoted = None;
-    for row in text.lines().filter(|line| !line.trim().is_empty()) {
+    for (index, row) in rows.enumerate() {
         let Some((key, cells)) = row.split_once(['|', '\t', ':']) else {
             return false;
         };
         let delim = char::from(row.as_bytes()[key.len()]);
         let key = key.trim();
-        if kind(key) != kind(target) || !seen.insert(key) || periods(cells).next().is_some() {
+        if periods(cells, years).next().is_some() {
             return false;
         }
         let cells = cells.split(delim).map(str::trim).collect::<Vec<_>>();
         let layout = (delim, cells.len());
         if cells.iter().any(|s| s.is_empty()) || shape.replace(layout).is_some_and(|p| p != layout)
         {
+            return false;
+        }
+        if index == 0 && header.is_some() {
+            let labels = row
+                .split(delim)
+                .map(|s| s.trim().to_lowercase())
+                .collect::<BTreeSet<_>>();
+            if labels.len() != cells.len() + 1 {
+                return false;
+            }
+            continue;
+        }
+        if kind(key, years) != target_kind || !seen.insert(key) {
             return false;
         }
         if key == target {
@@ -116,6 +161,63 @@ mod tests {
 
     fn held(question: &str, register: &str, quote: &str) -> bool {
         other_visible_row(question, "Payments", "Ledger", register, quote)
+    }
+
+    #[test]
+    fn a_period_heading_keeps_the_value_with_its_row() {
+        for (q, rows) in [
+            (
+                "Status in 2023?",
+                "Year | Port | Status\n2022 | East | Blocked\n2023 | East | Ready",
+            ),
+            (
+                "Estado en 2023?",
+                "Año\tPuerto\tEstado\n2023\tEast\tReady\n2022\tEast\tBlocked",
+            ),
+            (
+                "Status in 2025-10?",
+                "Month | Status\n2025-10 | Ready\n2025-09 | Blocked",
+            ),
+            (
+                "Status for 2025-Q4?",
+                "Quarter | Status\n2025-Q3 | Blocked\n2025-Q4 | Ready",
+            ),
+            (
+                "Status on 2025-10-11?",
+                "Date\tStatus\n2025-10-10\tBlocked\n2025-10-11\tReady",
+            ),
+        ] {
+            assert!(held(q, rows, "Blocked"), "{q}");
+            assert!(!held(q, rows, "Ready"));
+        }
+        let register = "Year | Port | Status\n2022 | East | Blocked\n2023 | East | Ready";
+        for ambiguous in [
+            register.replace("Year", "Order"),
+            register.replace("Year", "Month"),
+            register.replace("Port | Status", "Port | Port"),
+            register.replace("Port | Status", "Status"),
+            register.replace("2023 | East", "2023 | West"),
+            register.replace("2023 | East", "2023 | 2024"),
+            register.replace("2023 | East", "2023 | [redacted]"),
+            register.lines().skip(1).collect::<Vec<_>>().join("\n"),
+        ] {
+            assert!(
+                !held("Status in 2023?", &ambiguous, "Blocked"),
+                "{ambiguous}"
+            );
+        }
+        for question in [
+            "Status before 2023?",
+            "Compare 2022 with 2023?",
+            "Status in 2023-Q1?",
+        ] {
+            assert!(!held(question, register, "Blocked"));
+        }
+        assert!(held(
+            "Amount for 2025-03?",
+            "2025-03 | 1200\n2025-04 | 3300",
+            "3300"
+        ));
     }
 
     #[test]

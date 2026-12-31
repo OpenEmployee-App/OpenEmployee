@@ -308,6 +308,7 @@ pub(crate) async fn reserve(
         .ok_or(Error::Conflict("model has no approved call cost ceiling"))?;
     let day = now.date_naive();
     check_limits(tx, lease.seat_id, lease.task_id, day, Some(charge)).await?;
+    crate::swarm::model(tx, lease.task_id, model.id, Some(charge)).await?;
     let id = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO model_reservations(id,task_id,seat_id,profile_id,day,ceiling_micros,

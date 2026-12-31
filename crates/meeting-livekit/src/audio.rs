@@ -54,9 +54,20 @@ pub async fn recognize(path: &Path, pcm: Vec<i16>) -> Result<String> {
 pub struct Turn {
     samples: Vec<i16>,
     quiet: usize,
+    overlapped: bool,
 }
 
 impl Turn {
+    pub fn recording(&self) -> bool {
+        !self.samples.is_empty()
+    }
+    pub fn mark_overlap(&mut self) {
+        self.overlapped = true;
+    }
+    pub fn take_overlap(&mut self) -> bool {
+        std::mem::take(&mut self.overlapped)
+    }
+
     pub fn hear(&mut self, data: &[i16], capture: bool) -> (bool, Option<Vec<i16>>) {
         let voice = data
             .iter()

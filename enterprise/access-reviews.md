@@ -477,7 +477,7 @@ Journal names are `access_review.opened`, `access_review.inspected`,
 `admin.access_reviews_inspected`. The separate audit projection omits
 history detail. The local review ledger and ordinary role history have
 separate retention from the audit copy. For conflicts, see the
-[route and event matrix](../docs/audit-coverage.md#named-access-reviews).
+[route and event matrix](audit.md#named-access-reviews).
 A refusal names the verified caller and operation, without the submitted
 reference or target. A rejected batch leaves no appointments or windows.
 An unknown and another owner's appointment yield the same withdrawal
@@ -555,7 +555,7 @@ On 2026-12-16 UTC, the group requester API at `bfb7f3bc`, desk at
 `f9229ad2` and additional cases at `df460e08` passed all 39 access review
 tests on disposable PostgreSQL 16. The six [group cases](src/api/access_reviews/tests/group_requests.rs)
 include a competing removal, expiry while writing evidence, a failed
-audit insert, [two local audit receivers](../docs/audit-coverage.md#named-access-reviews),
+audit insert, [two local audit receivers](audit.md#named-access-reviews),
 changes to members and linked identities, and pagination across direct
 and group reviews. The SQLx restore check rotates the synthetic audit
 epoch. The [compiled rehearsal](#backup-and-recovery) separately uses
@@ -693,7 +693,7 @@ It checks each delivery against the journal and audit export, then
 checks the source database for unintended changes. Both receivers use HTTP on loopback,
 with the generic and Splunk HEC payloads. This tests the restored sender
 and its credentials, not TLS, indexing or a live receiver. The separate
-[receiver tests](../docs/audit-coverage.md#named-access-reviews) use TLS.
+[receiver tests](audit.md#named-access-reviews) use TLS.
 The fixture deletes the databases and private files when it exits.
 
 On 2026-12-16 UTC, `8f9683b1` passed the combined rehearsal with Chrome

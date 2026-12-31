@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from playwright.sync_api import expect
 
-from exercise import Api, RequestFailure
+from fixture_api import Api, RequestFailure
 from role_handoff import capture
 from role_practice import GUIDANCE
 

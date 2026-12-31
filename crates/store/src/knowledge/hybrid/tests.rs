@@ -379,6 +379,7 @@ async fn indexes_require_opt_in_and_never_resurrect_withdrawn_or_cross_collectio
         embedding_profile: profile.id,
         pgvector_effort: Default::default(),
         rerank_profile: None,
+        rerank_format: Default::default(),
         team: None,
     };
     assert!(

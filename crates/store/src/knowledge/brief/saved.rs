@@ -30,7 +30,7 @@ pub(super) async fn recheck(
                 && draft.facts.get(*name).is_some_and(|value| !value.is_null())
         })
         .collect();
-    let keyed: Vec<_> = request
+    let literal: Vec<_> = request
         .fields
         .iter()
         .filter(|name| {
@@ -41,13 +41,13 @@ pub(super) async fn recheck(
                 .is_some_and(|raw| {
                     record_keys::present(raw)
                         || request.field_specs.get(*name).is_some_and(|spec| {
-                            matches!(spec.kind, Kind::Time)
+                            matches!(spec.kind, Kind::Time | Kind::Text)
                                 && matches!(spec.support, Some(Requirement::Verbatim))
                         })
                 })
         })
         .collect();
-    if fields.is_empty() && keyed.is_empty() {
+    if fields.is_empty() && literal.is_empty() {
         return Ok(());
     }
     let sources: Vec<SavedSource> = sqlx::query_as(
@@ -102,9 +102,9 @@ pub(super) async fn recheck(
             shown.insert(source.citation_id, (text, source.whole && !source.filtered));
         }
     }
-    if !keyed.is_empty() {
+    if !literal.is_empty() {
         let cited: Vec<_> = shown.values().map(|(text, _)| text.as_str()).collect();
-        for name in keyed {
+        for name in literal {
             let value = &draft.facts[name];
             let valid = match request.field_specs.get(name) {
                 Some(spec) if matches!(spec.support, Some(Requirement::Verbatim)) => {

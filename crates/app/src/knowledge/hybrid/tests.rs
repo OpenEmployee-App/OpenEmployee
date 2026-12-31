@@ -85,7 +85,7 @@ impl Fixture {
     }
 }
 
-async fn exercise(pool: sqlx::PgPool, pgvector: bool) {
+async fn exercise(pool: sqlx::PgPool, pgvector: bool, chat: bool) {
     if pgvector {
         let available: bool = sqlx::query_scalar(
             "SELECT EXISTS(SELECT 1 FROM pg_available_extensions WHERE name='vector')",
@@ -171,7 +171,20 @@ async fn exercise(pool: sqlx::PgPool, pgvector: bool) {
             let db=db.clone();
             async move{
                 state.reranked.fetch_add(1,Ordering::SeqCst);
-                let docs=body["documents"].as_array().unwrap();
+                let input: Value = if chat {
+                    assert_eq!(body["response_format"]["json_schema"]["schema"]["properties"]["first"]["enum"], json!([0,1]));
+                    assert!(body.get("tools").is_none());
+                    assert!(body.get("documents").is_none());
+                    serde_json::from_str(body["messages"][1]["content"].as_str().unwrap()).unwrap()
+                } else { Value::Null };
+                let admitted = if chat {
+                    input["passages"].as_array().unwrap().iter().enumerate().map(|(i, p)| {
+                        assert_eq!(p["slot"], i);
+                        assert_eq!(p.as_object().unwrap().len(),2);
+                        p["text"].clone()
+                    }).collect::<Vec<_>>()
+                } else { body["documents"].as_array().unwrap().clone() };
+                let docs=&admitted;
                 assert!(docs.iter().all(|s|s.as_str().unwrap().contains("ADD-6")||s.as_str().unwrap().contains("PAY-42")));
                 let rows=docs.iter().enumerate().map(|(i,s)|json!({
                     "index":if state.bad_rank.load(Ordering::SeqCst){0}else{i},
@@ -180,6 +193,14 @@ async fn exercise(pool: sqlx::PgPool, pgvector: bool) {
                 if state.remove.load(Ordering::SeqCst){
                     sqlx::query("UPDATE knowledge_objects SET removed=true WHERE collection_id=$1 AND external_id='PAY-42'")
                         .bind(collection).execute(db.postgres()).await.unwrap();
+                }
+                if chat {
+                    let first=if state.bad_rank.load(Ordering::SeqCst){docs.len()}else{
+                        docs.iter().position(|s|s.as_str().unwrap().contains("ADD-6")).unwrap()
+                    };
+                    return Json(json!({"choices":[{"finish_reason":"stop",
+                        "message":{"role":"assistant","content":json!({"first":first}).to_string()}}],
+                        "usage":{"prompt_tokens":12,"completion_tokens":3,"total_tokens":15}}));
                 }
                 Json(json!({"results":rows,"usage":{"input_tokens":12,"total_tokens":12}}))
             }
@@ -354,6 +375,11 @@ async fn exercise(pool: sqlx::PgPool, pgvector: bool) {
         embedding_profile: embed,
         pgvector_effort: Default::default(),
         rerank_profile: Some(rerank),
+        rerank_format: if chat {
+            hybrid::RerankFormat::ChatChoice
+        } else {
+            Default::default()
+        },
         team: None,
     };
     assert!(
@@ -367,7 +393,29 @@ async fn exercise(pool: sqlx::PgPool, pgvector: bool) {
     let index_url = format!("{base}/collections/{collection}/hybrid");
     let mut proposed = json!(config(rank));
     assert!(proposed.get("pgvector_effort").is_none());
+    assert_eq!(proposed.get("rerank_format").is_some(), chat);
     let configure = |body: &Value| http.put(&index_url).bearer_auth(&token).json(body).send();
+    for format in [
+        json!({"chat_choice":null}),
+        json!({"scores":null}),
+        json!(["chat_choice"]),
+        Value::Null,
+        json!("unknown"),
+    ] {
+        let mut invalid = proposed.clone();
+        invalid["rerank_format"] = format;
+        assert_eq!(
+            configure(&invalid).await.unwrap().status(),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+    }
+    let mut orphan = proposed.clone();
+    orphan["rerank_profile"] = Value::Null;
+    orphan["rerank_format"] = json!("chat_choice");
+    assert_eq!(
+        configure(&orphan).await.unwrap().status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
     for invalid in [
         json!(0),
         json!(40),
@@ -603,6 +651,17 @@ async fn exercise(pool: sqlx::PgPool, pgvector: bool) {
         .json(&json!({"collection_id":collection,"request_id":Uuid::new_v4(),"query":"search","pgvector_effort":256}))
         .send().await.unwrap();
     assert_eq!(override_attempt.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let switch_mode = http
+        .post(format!("{base}/hybrid/search"))
+        .bearer_auth(&user)
+        .json(
+            &json!({"collection_id":collection,"request_id":Uuid::new_v4(),"query":"search",
+            "rerank_format":if chat {"scores"} else {"chat_choice"}}),
+        )
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(switch_mode.status(), StatusCode::UNPROCESSABLE_ENTITY);
     // An eligible reader still needs the options page when either cost
     // bound disappears. Neither the preview nor a search may spend money.
     for profile in [embed, rank] {
@@ -679,7 +738,8 @@ async fn exercise(pool: sqlx::PgPool, pgvector: bool) {
         .unwrap();
     assert_eq!(exact["hits"][0]["external_id"], "PAY-42");
     assert_eq!(data.reranked.load(Ordering::SeqCst), 2);
-    let totals:Vec<(String,i64)>=sqlx::query_as("SELECT purpose,sum(input_tokens)::bigint FROM model_calls WHERE status='success' AND output_tokens=0 GROUP BY purpose ORDER BY purpose")
+    let totals:Vec<(String,i64)>=sqlx::query_as("SELECT purpose,sum(input_tokens)::bigint FROM model_calls WHERE status='success' AND output_tokens=CASE WHEN purpose='rerank' THEN $1 ELSE 0 END GROUP BY purpose ORDER BY purpose")
+        .bind(if chat {3i64} else {0i64})
         .fetch_all(&pool).await.unwrap();
     assert_eq!(totals[0], ("embedding".into(), 16));
     assert_eq!(
@@ -867,6 +927,7 @@ async fn worker_exercise(
                     brief_reply_tokens: None,
                     direct_brief_replies: false,
                     guided_brief_replies: false,
+                    review_packet_findings: false,
                 }),
             },
         )
@@ -1004,13 +1065,19 @@ async fn worker_exercise(
 #[sqlx::test(migrator = "openemployee_store::MIGRATOR")]
 #[ignore = "requires disposable Postgres; optional real OpenSearch on loopback"]
 async fn remote_search_ignores_untrusted_hits_and_rechecks_revoked_access(pool: sqlx::PgPool) {
-    exercise(pool, false).await;
+    exercise(pool, false, false).await;
 }
 
 #[sqlx::test(migrator = "openemployee_store::MIGRATOR")]
 #[ignore = "requires disposable Postgres with pgvector"]
 async fn pgvector_queries_are_metered_and_reranked(pool: sqlx::PgPool) {
-    exercise(pool, true).await;
+    exercise(pool, true, false).await;
+}
+
+#[sqlx::test(migrator = "openemployee_store::MIGRATOR")]
+#[ignore = "requires disposable Postgres with pgvector"]
+async fn chat_choice_rechecks_candidates_and_rejects_unknown_slots(pool: sqlx::PgPool) {
+    exercise(pool, true, true).await;
 }
 
 #[test]

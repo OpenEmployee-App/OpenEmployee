@@ -41,6 +41,13 @@ Opening a comparison checks both passages under the reader's current
 permissions. A title, a date or a claim of approval in the document text
 cannot establish precedence.
 
+When a source answers a related question but omits the requested fact,
+the answer model and optional quote reviewer are instructed to withhold
+the claim. For example, a scheduled inspection date cannot establish
+when the inspection actually took place. An explicit negative statement
+can support a negative answer; silence cannot. A model review can still
+miss a qualification. Check the cited text before relying on it.
+
 For a question such as **What is the shipment requirement in VTR-804?**,
 search also checks for a document named `VTR-804`. It can find the source
 even if only a separate note mentions the ID. The matching section or its
@@ -52,6 +59,9 @@ To ask about one section, quote its exact heading: **Does VTR-804 require
 this step for “Shipment”?** That section takes priority over another
 section quoting the same wording. When two headings are quoted, search
 uses the normal text ranking within the manual.
+With no exact heading, search first counts distinct matching terms in
+each section of the named manual. A single heading word cannot outweigh
+several different terms in another section. Weighted relevance breaks ties.
 If the ID matches multiple visible documents, narrow the collection or
 check the matching sources.
 
@@ -166,7 +176,9 @@ excerpt exactly. A fragment of another word, identifier or quantity can
 change the meaning. For example, an answer cannot cite "eligible" from
 "ineligible" or omit the minus sign from "-12%". Keep identifiers, dates,
 times and grouped amounts intact. For example, cite "18 750,25" in full,
-including the exact space in the source. A later complete occurrence
+including the exact space in the source. Keep an accounting debit such
+as `-$85` or a field containing `( $ 85 )` intact too. Quoting
+just `$85` or `85` could reverse the sign. A later complete occurrence
 in that excerpt is valid. A match in a different passage cannot repair
 the citation. A malformed quotation is a failed
 answer, not a finding that the requested information is absent. It does
@@ -192,6 +204,14 @@ zeroes (for example, `TX-0145.3`). Han, kana or Hangul text immediately
 beside a key does not change its spelling. This check does not infer that a different
 spelling means the same record, decide what a key refers to or check
 every identifier convention. Confirm the meaning in the cited record.
+
+For a regular record such as a monthly clearance register, a quote from
+another period can also be withheld. **Status in 2023?** should not use
+the value from the 2022 row. A bare four-digit number counts as a year
+only with an explicit year column. Dates, months and quarters may have a
+matching column heading or no header. The check needs a unique quote,
+matching row structure and one differing value. It does not infer a
+period from an order number, a comparison or a redacted row.
 
 If an employee answer quotes a superseded passage without a separate
 claim quoting its governing partner, the entire draft is withheld. Use
@@ -240,6 +260,19 @@ effective period when one copy labels itself as provisional or retired.
 Examples include **[Draft] Ferry boarding**, **Ferry boarding — superseded**
 and a first line of **Status: Withdrawn. See the new notice.** A reference
 to a draft in ordinary prose is not a label.
+Search also recognizes explicit opening notices such as **This procedure
+is no longer in force.**, **Este procedimiento ya no está en vigor.** and
+**本规程已失效。** These are specific self-descriptions in the ten supported
+languages, not a translation or a general interpretation of the document.
+A comment about another procedure, a quotation or a conditional restriction
+does not count.
+
+In a search for **Pilot exchange P47**, a passage about launch P47 can
+move ahead of one about P470 in the same procedure section. Both must
+already be visible candidates with the same title, source scope and
+effective dates. Naming more than one code, asking for an earlier version,
+or specifying details unique to the first match preserves the usual order.
+The match changes relevance only. It never records a source decision.
 
 On a form, an explicit **Document status: Draft** or **Publication status:
 Withdrawn** can appear after other fields. A search naming the changed

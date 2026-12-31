@@ -63,6 +63,7 @@ pub(super) async fn setup(pool: sqlx::PgPool, endpoint: &str) -> (Store, Human, 
                     brief_reply_tokens: None,
                     direct_brief_replies: false,
                     guided_brief_replies: false,
+                    review_packet_findings: false,
                 }),
             },
         )
@@ -130,10 +131,6 @@ async fn check_reply_limit(pool: sqlx::PgPool, setting: &str, value: Value, toke
         assert_eq!(ctx["knowledge"]["opens_remaining"], 6);
         assert!(!body.to_string().contains("longer_brief_replies"));
         assert!(!body.to_string().contains("brief_reply_tokens"));
-        // Only longer drafts receive a second ordinary request window by default.
-        if matches!(tokens, 4096 | 8192) {
-            tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
-        }
         let answer = if guided {
             let format = &body["response_format"];
             assert_eq!(format["type"],"json_schema");
@@ -213,12 +210,7 @@ async fn check_reply_limit(pool: sqlx::PgPool, setting: &str, value: Value, toke
     let reopened = Store::from_pool(pool.clone()).await.unwrap();
     let current = reopened.research_settings(&admin, seat).await.unwrap();
     assert_eq!(current["policy"][setting], value);
-    let worker = Runtime::new(std::time::Duration::from_secs(if tokens == 1024 {
-        10
-    } else {
-        1
-    }))
-    .unwrap();
+    let worker = Runtime::new(std::time::Duration::from_secs(10)).unwrap();
     assert_eq!(
         worker.step(&reopened, None).await.unwrap(),
         Step::Held { task_id: id }

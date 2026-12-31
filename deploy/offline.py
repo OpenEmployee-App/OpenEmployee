@@ -55,11 +55,13 @@ V33_FILES = V32_FILES + ("linear-issue-comment.md",)
 V34_FILES = V33_FILES + ("jira-cloud-issue-comment.md",)
 V35_FILES = V34_FILES + ("jira-dc-issue-comment.md",)
 V36_FILES = V35_FILES + ("search/README.md", "search/compose.yaml", "search/settings.yml")
+V37_FILES = V36_FILES + ("private_browser.py",)
 GUIDES_SINCE_V15 = {
     15: V15_FILES, 16: V15_FILES, 17: V17_FILES, 18: V18_FILES, 19: V19_FILES, 20: V20_FILES,
     21: V21_FILES, 22: V22_FILES, 23: V22_FILES, 24: V24_FILES, 25: V24_FILES,
     26: V26_FILES, 27: V26_FILES, 28: V28_FILES, 29: V29_FILES,
     30: V29_FILES, 31: V31_FILES, 32: V32_FILES, 33: V33_FILES, 34: V34_FILES, 35: V35_FILES, 36: V36_FILES,
+    37: V37_FILES,
 }
 V3_ROOT_FILES = (
     "schemas/README.md", "schemas/event-hook-v1.json", "schemas/knowledge-v1.json",
@@ -78,8 +80,11 @@ V27_ROOT_FILES = V25_ROOT_FILES + (
     "fixtures/portal/delivery.html", "fixtures/portal/delivery-changed.html",
     "fixtures/portal/delivery-role.json", "fixtures/portal/delivery-operation.json",
 )
-ROOT_FILES = V27_ROOT_FILES + ("schemas/release-gate-v1.json",)
-VERSION = 36
+ROOT_FILES = V27_ROOT_FILES + (
+    "schemas/release-gate-v1.json",
+)
+CURRENT_ROOT_FILES = ROOT_FILES + ("schemas/swarm-v1.json",)
+VERSION = 37
 FILES = GUIDES_SINCE_V15[VERSION]
 ASSET_NOTICES = {
     "passkey-notices.txt": "passkey-notices.txt",
@@ -254,10 +259,12 @@ def members(terms, version=VERSION):
             root_files = V23_ROOT_FILES
         elif version < 27:
             root_files = V25_ROOT_FILES
+        elif version == 30:
+            root_files = ROOT_FILES
         elif version < 30 or 31 <= version <= 35:
             root_files = V27_ROOT_FILES
         else:
-            root_files = ROOT_FILES
+            root_files = CURRENT_ROOT_FILES
         resources = set(GUIDES_SINCE_V15[version]) | set(root_files)
     return (resources | notices | {"compose.json", "helm-offline.json"} |
             examples(version) | {f"{kind}.tar" for kind in IMAGES})
@@ -275,8 +282,8 @@ def validate_migrations(rows):
     return rows
 
 
-def source_migrations():
-    directory = ROOT.parent / "crates" / "store" / "migrations"
+def source_migrations(*, deploy_root=None):
+    directory = (deploy_root or ROOT).parent / "crates" / "store" / "migrations"
     require(directory.is_dir() and directory.resolve() == directory, "Missing or linked migration directory")
     rows = []
     for path in directory.glob("*.sql"):
@@ -312,16 +319,17 @@ def notices(stage, runtime):
     return terms
 
 
-def resources(stage):
+def resources(stage, *, deploy_root=None):
     # Keep the installation usable from the public Core export. The packer
     # never walks the source tree or follows an unreviewed directory link.
-    for name in (*FILES, *ROOT_FILES, *examples(VERSION)):
+    root = deploy_root or ROOT
+    for name in (*FILES, *CURRENT_ROOT_FILES, *examples(VERSION)):
         if name in FILES:
-            source = ROOT / name
-        elif name in ROOT_FILES:
-            source = ROOT.parent / name
+            source = root / name
+        elif name in CURRENT_ROOT_FILES:
+            source = root.parent / name
         else:
-            source = ROOT.parent / "fixtures" / name
+            source = root.parent / "fixtures" / name
         path = stage / name
         path.parent.mkdir(parents=True, exist_ok=True)
         require(source.resolve() == source and source.is_file(), f"Missing or linked resource: {name}")
@@ -393,6 +401,11 @@ def verify(folder, expected):
     if version == 30 and "linear-issue-creation.md" in data["files"]:
         allowed.remove("schemas/release-gate-v1.json")
         allowed.add("linear-issue-creation.md")
+    # The first v36 bundles predate the swarm schema. Accept either exact
+    # signed inventory, never a missing file declared in its manifest.
+    if (version == 36 and "schemas/swarm-v1.json" not in data["files"]
+            and not (folder / "schemas/swarm-v1.json").exists()):
+        allowed.remove("schemas/swarm-v1.json")
     require(set(data["files"]) == allowed, "Unexpected release contents")
     for path in folder.rglob("*"):
         require(not path.is_symlink(), "Unexpected symlink")

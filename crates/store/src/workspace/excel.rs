@@ -242,6 +242,7 @@ impl Store {
             None,
         )
         .await?;
+        crate::swarm::workspace(&mut tx, lease.task_id(), desktop.id).await?;
         let id = Uuid::new_v4();
         sqlx::query("INSERT INTO excel_jobs(id,task_id,task_revision,policy_revision,comparison_id,lease_id,state)
                 VALUES($1,$2,$3,$4,$5,$6,'queued')")

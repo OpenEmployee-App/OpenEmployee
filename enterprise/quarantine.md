@@ -174,7 +174,7 @@ task and event in the Enterprise audit copy. Use the task and time to
 correlate `quarantine.mask_offered`, `quarantine.mask_previewed`,
 `quarantine.mask_accepted`, `quarantine.kept_blocked` and
 `quarantine.mask_withdrawn` with the source detection and policy history.
-For inbox cases, see [the mail event and receiver map](../docs/audit-coverage.md#blocked-inbox-messages).
+For inbox cases, see [the mail event and receiver map](audit.md#blocked-inbox-messages).
 The successful read or acceptance is task-scoped. Withdrawal is an
 administrative decision on the offer, so it can commit while the task
 read or revision is waiting. The withdrawal's local history identifies
@@ -231,7 +231,7 @@ the task is still waiting and no model was invoked.
 The [file cases](src/api/quarantine/tests/files.rs) cover changed bytes
 of equal length, a newer upload, reappointment, revocation, retention
 expiry during the audit insert, concurrent inspection and withdrawal.
-See [document audit events](../docs/audit-coverage.md#blocked-document-excerpts).
+See [document audit events](audit.md#blocked-document-excerpts).
 At `dd4f9e42`, all 23 quarantine cases passed against PostgreSQL 16.12,
 including six file cases. Chrome 155 exercised both the CSV and Graph
 fixtures at 320, 375 and 1360 CSS pixels.

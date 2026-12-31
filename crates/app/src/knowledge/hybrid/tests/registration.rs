@@ -118,7 +118,17 @@ pub(super) async fn check(
     );
     let mut changed = settings.clone();
     changed["dimensions"] = json!(17);
-    for (source, body) in [(collection, &changed), (separate, settings)] {
+    let mut switched = settings.clone();
+    switched["rerank_format"] = if settings["rerank_format"] == "chat_choice" {
+        json!("scores")
+    } else {
+        json!("chat_choice")
+    };
+    for (source, body) in [
+        (collection, &changed),
+        (collection, &switched),
+        (separate, settings),
+    ] {
         assert_eq!(
             create(source, token, body)
                 .header("Idempotency-Key", &key)

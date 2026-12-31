@@ -218,11 +218,12 @@ async fn main() -> anyhow::Result<()> {
         println!("{}", serde_json::to_string_pretty(&output)?);
         return Ok(());
     }
-    openemployee::run_with_dispatch(
+    openemployee::run_with_dispatch_and_alerts(
         api::routes,
         Some(std::sync::Arc::new(
             api::workload_bindings::dispatch::Reader::default(),
         )),
+        Some(|store, device| Box::pin(licenses::managed_alert_allowed(store, device))),
     )
     .await
 }

@@ -3,6 +3,7 @@ use axum::http::StatusCode;
 use openemployee_store::{BindDelivery, Revocable};
 use sha2::{Digest, Sha256};
 
+pub(super) mod swarm;
 mod watch;
 
 const ROLE: &str = include_str!("../../../../../../fixtures/roles/software-developer.json");

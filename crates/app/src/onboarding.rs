@@ -28,12 +28,17 @@ mod handoff;
 mod portable;
 mod research;
 mod structure;
+mod transport;
 use research::research;
 
 #[cfg(all(
     test,
     not(feature = "ci-test-jobs"),
-    not(feature = "ci-test-rest-knowledge")
+    not(feature = "ci-test-rest-platform"),
+    any(
+        not(feature = "ci-test-rest-knowledge"),
+        feature = "ci-test-rest-workflows"
+    )
 ))]
 #[path = "onboarding_tests.rs"]
 mod tests;
@@ -186,6 +191,16 @@ async fn correct_handbook(
     Ok(Json(store.correct_handbook(&editor, id, input).await?))
 }
 
+// Keep the editor's preview and the model's evidence window identical.
+fn teaching_excerpt(mut item: Value, text: &str) -> Value {
+    let end = text.char_indices().nth(1600).map(|(i, _)| i);
+    if end.is_some() {
+        item["excerpt_truncated"] = json!(true);
+    }
+    item["excerpt"] = json!(&text[..end.unwrap_or(text.len())]);
+    item
+}
+
 async fn references(
     State(store): State<Store>,
     Path(id): Path<Uuid>,
@@ -193,10 +208,19 @@ async fn references(
 ) -> Result<Json<Value>, ApiError> {
     let person = actor(&store, &headers).await?;
     let session = store.onboarding_session(&person, id).await?;
-    let items:Vec<_>=resolve(&store,&person,&session.state.sources).await?.iter().map(|h|json!({
-        "reference":format!("citation:{}",h.citation_id),"title":h.title,"locator":h.locator,
-        "revision":h.source_revision,"excerpt":h.excerpt.chars().take(1600).collect::<String>()
-    })).collect();
+    let items: Vec<_> = resolve(&store, &person, &session.state.sources)
+        .await?
+        .iter()
+        .map(|h| {
+            teaching_excerpt(
+                json!({
+                    "reference":format!("citation:{}",h.citation_id),"title":h.title,
+                    "locator":h.locator,"revision":h.source_revision
+                }),
+                &h.excerpt,
+            )
+        })
+        .collect();
     Ok(Json(json!({"items":items,"revision":session.revision})))
 }
 
@@ -325,11 +349,7 @@ async fn teacher_draft(
 ) -> Result<Json<Value>, ApiError> {
     let editor = actor(&store, &headers).await?;
     let session = store.onboarding_session(&editor, id).await?;
-    if session.revision != input.version.revision
-        || session.state.draft.is_some()
-        || !session.state.pending.is_empty()
-        || !session.state.next_topics().is_empty()
-    {
+    if session.revision != input.version.revision || !session.state.accepts_teacher_draft() {
         return Err(
             Error::Conflict("Reopen the current interview before creating a first draft.").into(),
         );
@@ -630,8 +650,18 @@ fn context(w: &Workbook, hits: &[KnowledgeHit]) -> Value {
             .position(|x| x == key)
             .map(|i| format!("E{}", i + 1))
     };
-    let excerpts:Vec<_>=hits.iter().map(|h|json!({"reference":label(&format!("citation:{}",h.citation_id)),"title":h.title,
-        "authority":h.authority,"locator":h.locator,"excerpt":h.excerpt.chars().take(1600).collect::<String>()})).collect();
+    let excerpts: Vec<_> = hits
+        .iter()
+        .map(|h| {
+            teaching_excerpt(
+                json!({
+                    "reference":label(&format!("citation:{}",h.citation_id)),"title":h.title,
+                    "authority":h.authority,"locator":h.locator
+                }),
+                &h.excerpt,
+            )
+        })
+        .collect();
     let notes: Vec<_> = w
         .setup
         .brief
@@ -962,6 +992,8 @@ fn draft_failure(w: &Workbook, draft: &OnboardingDraft, err: Error) -> ApiError 
                 "Confirm authority, budget and qualification before drafting this role."
             }
         }
+    } else if draft.handbook.len() > w.decisions.len() {
+        "The handbook repeats a topic. Request one entry per topic or use your saved answers for the handbook."
     } else if draft.scenarios.len() > 64 {
         "The draft exceeds 64 practice cases. Group related duties and use shorter examples before drafting again."
     } else if draft
@@ -1103,6 +1135,7 @@ async fn interview(
             .draft
             .as_ref()
             .ok_or(ApiError::BadInput("Draft a role before testing."))?;
+        draft.check_handbook_topics()?;
         if request.reviewed_digest.as_deref() != Some(draft.exercise_digest().as_str()) {
             return Err(ApiError::BadInput(
                 "Review the exact draft and scenario answers before testing.",
@@ -1147,14 +1180,6 @@ async fn interview(
         Operation::Draft => 90,
         Operation::Recommend | Operation::Exercise | Operation::Practice => 55,
     };
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .timeout(Duration::from_secs(response_limit))
-        .connect_timeout(Duration::from_secs(5))
-        .redirect(reqwest::redirect::Policy::none())
-        .retry(reqwest::retry::never())
-        .build()
-        .map_err(|_| ApiError::BadInput("Model client unavailable."))?;
     let permit = store
         .reserve_processing(
             person,
@@ -1186,6 +1211,9 @@ async fn interview(
     let credential = model.credential(key.0.as_deref())?;
     let token = credential.as_deref().map(String::as_str);
     let endpoint = openemployee_store::checked_endpoint(&model.profile.endpoint)?;
+    let client = transport::client(&endpoint, Duration::from_secs(response_limit))
+        .build()
+        .map_err(|_| ApiError::BadInput("Model client unavailable."))?;
     let instructions = match request.operation {
         Operation::Recommend if request.suggestions() => {
             structure::suggestion_instructions(&workbook.next_topics())
@@ -1247,22 +1275,24 @@ Return one object per case using its numeric index and an existing duty ID. Set 
     };
     let output = meter
         .send(http, 128 * 1024, token, |status, body| {
-            if status.is_none_or(|s| s.is_server_error() || s == reqwest::StatusCode::TOO_MANY_REQUESTS || s == reqwest::StatusCode::REQUEST_TIMEOUT) {
-                return (CallStatus::Unavailable, Err(ApiError::Interview("interview_unavailable",
-                    "The model is unavailable or took too long. Try later or choose another approved model.")));
+            if let Some((outcome, error)) = transport::failure(status, request) {
+                return (outcome, Err(error));
             }
-            if !status.is_some_and(|s| s.is_success()) {
-                if request.direct_reply() && matches!(status, Some(reqwest::StatusCode::BAD_REQUEST | reqwest::StatusCode::UNPROCESSABLE_ENTITY)) {
-                    return (CallStatus::Rejected, Err(ApiError::Interview("interview_rejected",
-                        "The model rejected this request. It may not support direct answers. Your interview is saved. Turn off direct answers or choose another approved model.")));
-                }
-                return (CallStatus::Rejected, Err(ApiError::Interview("interview_rejected",
-                    "The model service rejected this request. Choose another approved model or ask your administrator to check the settings.")));
-            }
-            let parsed = body.as_ref().ok_or(ApiError::Interview("interview_response",
-                "The model returned an unreadable reply. Try another approved model."))
+            let parsed = body
+                .as_ref()
+                .ok_or(ApiError::Interview(
+                    "interview_response",
+                    "The model returned an unreadable reply. Try another approved model.",
+                ))
                 .and_then(|data| decode(data, &workbook, request));
-            (if parsed.is_ok() { CallStatus::Success } else { CallStatus::Invalid },parsed)
+            (
+                if parsed.is_ok() {
+                    CallStatus::Success
+                } else {
+                    CallStatus::Invalid
+                },
+                parsed,
+            )
         })
         .await??;
     let updated = store

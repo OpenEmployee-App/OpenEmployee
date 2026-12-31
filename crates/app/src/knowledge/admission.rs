@@ -24,7 +24,7 @@ impl SearchGate {
 
     // Queue before opening a database connection or resolving identity.
     // The normal checks run with current permissions after admission.
-    pub(super) async fn enter(
+    pub(crate) async fn enter(
         gate: Option<Extension<Self>>,
         route: Route,
     ) -> Result<Option<OwnedSemaphorePermit>, ApiError> {

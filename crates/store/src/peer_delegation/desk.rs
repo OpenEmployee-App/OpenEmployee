@@ -241,6 +241,24 @@ impl Store {
     }
 
     pub async fn resume_handoff(&self, actor: &Human, id: Uuid) -> Result<(), Error> {
+        self.resume_handoff_from(actor, None, id).await
+    }
+
+    pub async fn resume_mobile_handoff(
+        &self,
+        actor: &Human,
+        device: Uuid,
+        id: Uuid,
+    ) -> Result<(), Error> {
+        self.resume_handoff_from(actor, Some(device), id).await
+    }
+
+    async fn resume_handoff_from(
+        &self,
+        actor: &Human,
+        device: Option<Uuid>,
+        id: Uuid,
+    ) -> Result<(), Error> {
         let mut tx = self.postgres().begin().await?;
         authenticated(&mut tx, actor).await?;
         let task: Uuid = sqlx::query_scalar(
@@ -271,6 +289,9 @@ impl Store {
             json!({"id":id}),
         )
         .await?;
+        if let Some(device) = device {
+            crate::mobile::current_device(&mut tx, actor, device).await?;
+        }
         tx.commit().await?;
         Ok(())
     }

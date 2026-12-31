@@ -215,14 +215,17 @@ impl From<&HandbookEntry> for Entry {
     }
 }
 
-pub(crate) fn proposed_entries(draft: &crate::onboarding::OnboardingDraft) -> Vec<Entry> {
+pub(crate) fn proposed_entries(
+    draft: &crate::onboarding::OnboardingDraft,
+) -> Result<Vec<Entry>, Error> {
+    draft.check_handbook_topics()?;
     let mut entries: Vec<_> = draft.handbook.iter().map(Entry::from).collect();
     entries.extend(draft.gaps.iter().map(|gap| Entry {
         section: Section::Gap,
         title: "Open question".into(),
         guidance: gap.clone(),
     }));
-    entries
+    Ok(entries)
 }
 
 // An adoption pins an immutable interview revision. Reconstruct only exact,
@@ -305,7 +308,7 @@ impl Store {
             None => "unfinished",
             Some(draft) if draft.role.digest() != seat.role_digest => "different_role",
             Some(draft) => {
-                let entries = proposed_entries(draft);
+                let entries = proposed_entries(draft)?;
                 validate(&entries)?;
                 let sources = &interview.state.sources;
                 let hits = matching_passages(&mut tx, seat.principal_id, sources, false).await?;
@@ -532,7 +535,7 @@ impl Store {
                 if role.role.digest() != seat.role_digest {
                     return Err(Error::Conflict("publish and pin the reviewed role first"));
                 }
-                let entries = proposed_entries(role);
+                let entries = proposed_entries(role)?;
                 let hits = passages(tx, seat.principal_id, &draft.state.sources, false).await?;
                 interview = Some(session);
                 interview_revision = Some(revision);

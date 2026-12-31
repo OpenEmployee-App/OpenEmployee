@@ -95,6 +95,7 @@ async fn owner_choices_reach_workers_hybrid_and_pinned_evidence(pool: sqlx::PgPo
                     brief_reply_tokens: None,
                     direct_brief_replies: false,
                     guided_brief_replies: false,
+                    review_packet_findings: false,
                 }),
             },
         )

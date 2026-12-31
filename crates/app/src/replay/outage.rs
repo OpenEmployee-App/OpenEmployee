@@ -581,6 +581,7 @@ impl Office {
                         brief_reply_tokens: None,
                         direct_brief_replies: false,
                         guided_brief_replies: false,
+                        review_packet_findings: false,
                     }),
                 },
             )

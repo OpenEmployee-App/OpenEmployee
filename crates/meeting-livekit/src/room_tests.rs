@@ -201,7 +201,7 @@ async fn synthetic_room() -> Result<()> {
             "speech was not interrupted"
         );
         ensure!(
-            matches!(rx.recv().await,Some(Event::Transcript{text}) if text=="Test turn"),
+            matches!(rx.recv().await,Some(Event::Transcript{text,participant_sid:Some(sid),overlap:false}) if text=="Test turn" && sid.starts_with("PA_")),
             "no recognition"
         );
         worker
@@ -227,7 +227,7 @@ async fn synthetic_room() -> Result<()> {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         ensure!(
-            matches!(rx.recv().await,Some(Event::Transcript{text}) if text=="Next turn"),
+            matches!(rx.recv().await,Some(Event::Transcript{text,..}) if text=="Next turn"),
             "did not resume listening after reconnect"
         );
         println!("PASS: introduction interrupted, reconnect and second turn without replay");
@@ -249,7 +249,7 @@ async fn synthetic_room() -> Result<()> {
             send(&source, &if i < 65 { tone(i) } else { [0; FRAME] }).await?;
         }
         ensure!(
-            matches!(rx.recv().await,Some(Event::Transcript{text}) if text=="Final turn"),
+            matches!(rx.recv().await,Some(Event::Transcript{text,..}) if text=="Final turn"),
             "worker did not hear the final turn"
         );
         println!("PASS: 40 seconds of silence, then a third turn in the same room");

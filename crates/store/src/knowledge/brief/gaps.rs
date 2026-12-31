@@ -162,6 +162,7 @@ pub(crate) struct BriefDetail {
     pub finding: Option<Finding>,
     pub gaps: Vec<ResearchGap>,
     pub limit: Option<&'static str>,
+    pub selection: Option<&'static str>,
     pub labels: BTreeMap<String, String>,
     pub units: BTreeMap<String, String>,
 }
@@ -418,6 +419,42 @@ fn line_check(
     })
 }
 
+// An explicit outcome retains the quoted value for the disposition check.
+// A label or description can ask for a different row than the main question.
+fn check_quote(request: &Request, name: &str) -> bool {
+    request.field_specs.get(name).is_some_and(|spec| {
+        matches!(spec.support, Some(Requirement::Verbatim))
+            && spec.source_label.is_none()
+            && spec.description.is_none()
+    }) && !matches!(&request.purpose, BriefPurpose::Reconcile { outcome_field, .. } if outcome_field == name)
+        && record_keys::open_comparison(&request.question).is_none()
+}
+
+fn withhold_other_rows(request: &Request, draft: &mut Finding, records: &[Record]) {
+    draft.support.retain(|field, proof| {
+        let (citation, value) = match proof {
+            FieldSupport::SourceNumber { citation, raw, .. } => (*citation, raw.as_str()),
+            FieldSupport::Verbatim { citation } if check_quote(request, field) => {
+                let Some(value) = draft.facts.get(field).and_then(Value::as_str) else {
+                    return true;
+                };
+                (*citation, value)
+            }
+            _ => return true,
+        };
+        if records.iter().any(|record| {
+            record.position.is_some()
+                && record.hit.citation_id == citation
+                && record.hit.quote_is_on_other_row(&request.question, value)
+        }) {
+            draft.facts.insert(field.clone(), Value::Null);
+            draft.decision = Decision::Escalate;
+            return false;
+        }
+        true
+    });
+}
+
 // A matching line proves what one record says. It cannot settle a disagreement
 // with another record shown on this call. Never add citations or choose a
 // winner. The reviewer independently rechecks the pair on read.
@@ -431,7 +468,14 @@ pub(super) async fn check_evidence(
 ) -> Result<(), Error> {
     let copied = copy::CopyFields::requested(request);
     let completion = request.purpose.completion().is_some();
-    if (completion || copied.is_some()) && plan.input["research_brief"] != input["research_brief"] {
+    let check_rows = record_keys::selects_row(&request.question)
+        && finding
+            .support
+            .keys()
+            .any(|field| check_quote(request, field));
+    if (completion || copied.is_some() || check_rows)
+        && plan.input["research_brief"] != input["research_brief"]
+    {
         return Err(Error::Finding(FindingIssue::Support));
     }
     let multiple = plan
@@ -439,10 +483,11 @@ pub(super) async fn check_evidence(
         .as_ref()
         .and_then(|k| k["passages"].as_array())
         .is_some_and(|passages| passages.len() > 1);
-    if copied.is_none() && !(completion || multiple) {
+    if copied.is_none() && !(completion || multiple || check_rows) {
         return Ok(());
     }
     if copied.is_none()
+        && !check_rows
         && !request.field_specs.iter().any(|(name, spec)| {
             spec.source_label.is_some()
                 && matches!(
@@ -464,6 +509,9 @@ pub(super) async fn check_evidence(
     .await?;
     if let Some(copied) = copied {
         copied.check(finding, &records);
+    }
+    if check_rows {
+        withhold_other_rows(request, finding, &records);
     }
     withhold_disagreements(request, finding, &records);
     if completion_gap(request, finding, &records).is_some() {
@@ -713,7 +761,7 @@ pub(crate) async fn for_review(
                     || draft.review.as_ref().is_some_and(|r| {
                         r.purpose == request.purpose && r.proposed_decision == Decision::Reconciled
                     }))
-                    && record_keys::present(&request.question) =>
+                    && record_keys::selects_row(&request.question) =>
             {
                 match draft.support.get(outcome_field) {
                     Some(FieldSupport::Verbatim { citation }) => Some((*citation, outcome_field)),
@@ -726,11 +774,11 @@ pub(crate) async fn for_review(
         if let Some(id) = reservation_id
             && (copied.is_some()
                 || record_check.is_some()
-                || (record_keys::present(&request.question)
-                    && draft
-                        .support
-                        .values()
-                        .any(|proof| matches!(proof, FieldSupport::SourceNumber { .. })))
+                || (record_keys::selects_row(&request.question)
+                    && draft.support.iter().any(|(name, proof)| {
+                        matches!(proof, FieldSupport::SourceNumber { .. })
+                            || check_quote(request, name)
+                    }))
                 || request
                     .field_specs
                     .values()
@@ -744,20 +792,7 @@ pub(crate) async fn for_review(
             // Recheck older positive verdicts only against the original
             // intact projection visible to this reviewer. Leave the archive
             // and any supported sibling fields alone.
-            draft.support.retain(|field, proof| {
-                if let FieldSupport::SourceNumber { citation, raw, .. } = proof
-                    && records.iter().any(|record| {
-                        record.position.is_some()
-                            && record.hit.citation_id == *citation
-                            && record.hit.quote_is_on_other_row(&request.question, raw)
-                    })
-                {
-                    draft.facts.insert(field.clone(), Value::Null);
-                    draft.decision = Decision::Escalate;
-                    return false;
-                }
-                true
-            });
+            withhold_other_rows(request, draft, &records);
             if let Some((citation, field)) = record_check
                 && let Some(record) = records
                     .iter()
@@ -883,10 +918,43 @@ pub(crate) async fn for_review(
     } else {
         None
     };
+    // Never use a prior draft's review note for a different reservation.
+    // The private detail guard above checks both team and source access.
+    let selection = if let Some(id) = reservation_id
+        && finding.is_some()
+        && task.state == "waiting"
+        && wait.is_none()
+        && input["research_brief"]["review_packet"] == true
+    {
+        let issue: Option<String> = sqlx::query_scalar(
+            "SELECT h.detail->>'packet_selection' FROM history h
+             JOIN research_call_evidence e ON e.reservation_id=$1 AND e.task_id=h.task_id
+                AND e.principal_id=h.actor_id
+             JOIN seats s ON s.principal_id=e.principal_id AND s.id=$2 AND s.policy_revision=e.policy_revision
+             WHERE h.task_id=$3 AND h.event='knowledge.finding_submitted'
+                AND h.detail->>'reservation_id'=$1::uuid::text AND h.detail ? 'packet_selection'
+                AND e.revision=$4 AND task_knowledge_current(h.task_id)
+                AND task_knowledge_readable(h.task_id,$5)"
+        ).bind(id).bind(task.seat_id).bind(task.id).bind(task.revision).bind(viewer)
+            .fetch_optional(&mut **tx).await?;
+        [
+            "fields",
+            "decision",
+            "fields_and_decision",
+            "identifier",
+            "other_record",
+            "unassigned",
+        ]
+        .into_iter()
+        .find(|key| Some(*key) == issue.as_deref())
+    } else {
+        None
+    };
     Ok(BriefDetail {
         finding,
         gaps,
         limit,
+        selection,
         labels,
         units,
     })

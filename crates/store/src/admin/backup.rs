@@ -128,6 +128,12 @@ const SEALED: &[(&str, &str, &str, &str)] = &[
         "extension/meeting.transcript",
     ),
     (
+        "meeting_moments",
+        "id",
+        "ciphertext",
+        "extension/meeting.moment",
+    ),
+    (
         "oe_audit_destinations",
         "id",
         "secret",

@@ -71,6 +71,19 @@
 #detail .message-delivery.review strong { color:#85530d; }
 #detail .message-delivery.canceled strong { color:var(--error); }
 #detail .task-activity ol { list-style:none; padding:0; margin:0; }
+#detail .private-sign-in {
+  margin:14px 0; padding:15px 16px; border:1px solid var(--rule); border-inline-start:3px solid var(--deep);
+  border-radius:10px; background:var(--paper); overflow-wrap:anywhere;
+}
+#detail .private-sign-in h4 { margin:0; font-size:15px; }
+#detail .private-sign-in p { line-height:1.5; margin:7px 0; font-size:14px; }
+#detail .private-sign-in [role=status] { font-weight:600; }
+#detail .private-sign-in [role=status]:empty { display:none; }
+#detail .private-sign-in label { display:grid; gap:4px; margin-top:12px; font-weight:550; }
+#detail .private-sign-in select { width:100%; min-width:0; }
+#detail .private-sign-in .request-choices { margin-top:12px; }
+#detail .private-sign-in button { margin:0; min-height:42px; }
+#detail .private-sign-in .task-activity { margin-top:12px; }
 #detail .run-diagnostics [role=status]:empty { display:none; }
 #detail .run-diagnostics p { margin:8px 0; line-height:1.5; overflow-wrap:anywhere; }
 #detail .run-diagnostics time { font-weight:600; }

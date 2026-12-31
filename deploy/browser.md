@@ -185,3 +185,137 @@ controller before teaching choices, dates or counts. An older runner cannot iden
 new control types.
 Previously published text guides omit the `control` field and keep their
 original digest.
+
+## Private sign-in on a managed workstation
+
+This optional path is for a portal that lets an assigned person unlock a
+specific record for the employee's existing service identity. The employee
+never receives a human session. If a portal works only by passing a person's
+cookie to the employee, use a different integration. Guided form inspection
+continues to run separately and still requires its own action approval.
+
+**Requirements.** Use a company-managed, single-user Linux workstation with
+Python 3.11 or later, `cryptography` 40 or later, Playwright for Python
+1.46 or later and Google Chrome with its OS sandbox enabled. Use a trusted
+local display with recording, remote inspection and debugging disabled.
+The workstation and its signing key are trusted: do not install either on a
+worker host. The company provisions local files with owner-only permissions
+(0400 or 0600), no hard links, in an owner-only directory outside the
+application, backups, task storage and source control. Keep signer, session,
+profile and portal password separate. Do not put secrets in command arguments.
+
+1. Grant the seat the browser workspace, the role's `workspace.browser`
+   capability and one exact `browser.form` binding without child resources.
+   The connection must use the approved HTTPS origin. Sign-in is off by
+   default and unavailable for a paused seat or a task in a conflicting wait.
+2. Make a new key on the workstation. Run this once in its private directory.
+   Only the printed public verifier goes to the administrator:
+
+   ```sh
+   python3 -B - <<'PY'
+   import os
+   from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+   key = Ed25519PrivateKey.generate()
+   fd = os.open("portal.seed", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+   with os.fdopen(fd, "wb") as out:
+       out.write(key.private_bytes_raw())
+   print(key.public_key().public_bytes_raw().hex())
+   PY
+   ```
+
+3. As an administrator, send `PUT /api/v1/seats/{seat_id}/browser-sign-in`
+   with JSON fields `binding_id`, `role_digest`, `origin` and `public_key_hex`.
+   Use the deployed role digest and the connection's canonical origin without
+   a trailing slash. Replacing the verifier invalidates pending checks.
+   `DELETE` on the same route turns off the provider; a restored installation
+   requires a new enrollment. Stop any abandoned handoff in Work Desk.
+4. Provision the UTF-8 password as one line, a short-lived OpenEmployee
+   session file for the assigned human (token only, no Bearer prefix), and
+   a local JSON profile. Example with fictional names; replace the seat,
+   role, resource, paths and account with the exact enrolled values:
+
+   ```json
+   {
+     "server": "https://desk.example.org",
+     "origin": "https://billing.example.org",
+     "role": "accounts",
+     "capability": "invoice.reconcile",
+     "resource": "1042",
+     "seat_id": "e8afca44-35cf-46e8-a362-34de51149c89",
+     "username": "assigned-user",
+     "password_file": "/run/private-portal/password",
+     "signer_file": "/run/private-portal/portal.seed",
+     "login_path": "/sign-in",
+     "submit_path": "/login",
+     "readback_path": "/access/status"
+   }
+   ```
+
+### Operator procedure
+
+In Work Desk, open the task as a reviewer, check the portal and target, then
+choose **Request private sign-in**. This pauses the employee immediately and
+fences its old lease. On the enrolled workstation, use the sign-in request
+ID (not the task ID):
+
+```sh
+python3 -B deploy/private_browser.py REQUEST_UUID --profile /run/private-portal/profile.json --session-file /run/private-portal/session
+```
+
+Compare the displayed task and origin with Work Desk. Type `OPEN` only for
+that request. The helper validates the destination and fills the approved
+account. Enter any required second factor yourself and submit once. After
+the separate portal status check succeeds, type `RESUME` to return control.
+The server rechecks the same human session and reviewer appointment, task,
+role, policy, binding, source access, expiry and signed workstation proof.
+Returning control requeues the task. It never approves an action or marks
+the underlying job complete.
+
+Use **Check status** after a lost reply. **Stop private sign-in** fences
+the request and leaves the task paused. If submission may have occurred,
+check the original portal independently without repeating the attempt.
+Publish a redacted result check in the task's files, select its exact
+published revision and choose **Record result check**. Only a fresh,
+unexpired revision from this task and seat qualifies. Review the paused
+task before explicitly retrying it. Never upload a login page or screenshot.
+
+**Browser activity** shows up to 100 allowed event names and times from the
+past seven days. It separates blocked navigation, private intervals, approvals,
+attempts, verified results and published files. It cannot replay a write.
+Login pages, cookies, passwords, second factors and recorded keystrokes are
+never included.
+
+### Portal contract
+
+All three paths are fixed on the enrolled origin. Each path segment may
+contain letters, digits, hyphens or underscores. No redirects, URL parameters,
+scripts, subframes, extra controls, cross-origin flows or payment fields.
+The login GET must return a length-delimited, uncompressed HTTP 200
+`text/html` page of at most 32 KiB with a single static form:
+
+```html
+<form method="post" action="/login">
+  <label>Account <input name="username" type="text"></label>
+  <label>Password <input name="password" type="password"></label>
+  <button type="submit">Sign in</button>
+</form>
+```
+
+An optional empty, visible `input` named `otp` with
+`autocomplete="one-time-code"` and type `text`, `tel` or `password` is
+human-only. The workstation does not store a seed or supply a second factor.
+The portal accepts a URL-encoded POST and returns 200 or 204 without a
+redirect. A separate uncached GET on the readback path must return 200,
+uncompressed, with a content length at most 4 KiB and exactly these JSON
+fields (`application/json`):
+
+```json
+{"authenticated":true,"subject":"assigned-user","capability":"invoice.reconcile","resource":"1042"}
+```
+
+The portal must compute this result from authenticated server state and
+the named resource, not echo form inputs. The ephemeral browser closes after
+the check. A personal portal cookie never reaches OpenEmployee. Test the
+adapter and Work Desk locally with `python3 -B evaluation/private_browser.py`
+from the source tree. This uses disposable TLS fixtures, not live portal
+credentials or provider qualification.

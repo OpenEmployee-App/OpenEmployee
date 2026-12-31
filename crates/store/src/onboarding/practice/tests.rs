@@ -80,6 +80,58 @@ fn grade(w: &Workbook, case: usize, passed: bool) -> ExerciseReview {
 }
 
 #[test]
+fn restored_topic_conflicts_block_review_without_changing_the_saved_work() {
+    let mut valid = book();
+    let model = Uuid::new_v4();
+    valid
+        .accept_output(OnboardingOutput::Exercise(results(&valid, true)), model)
+        .unwrap();
+    valid.review_work(grade(&valid, 0, true)).unwrap();
+    assert!(valid.readiness().get("redraft_required").is_none());
+    for (remove, repeat) in [(true, false), (false, true), (true, true)] {
+        let mut restored = valid.clone();
+        let lines = &mut restored.draft.as_mut().unwrap().handbook;
+        if remove {
+            lines.pop();
+        }
+        if repeat {
+            lines.push(lines[0].clone());
+        }
+        let saved = serde_json::to_value(&restored).unwrap();
+        assert_eq!(restored.readiness()["redraft_required"], true);
+        assert_eq!(restored.readiness()["review_ready"], false);
+        assert!(matches!(
+            restored.review_work(grade(&restored, 1, true)),
+            Err(Error::Conflict(_))
+        ));
+        assert!(matches!(
+            restored.accept_output(OnboardingOutput::Exercise(results(&restored, true)), model),
+            Err(Error::Conflict(_))
+        ));
+        assert_eq!(serde_json::to_value(&restored).unwrap(), saved);
+    }
+}
+
+#[test]
+fn repeated_open_questions_and_manual_section_titles_stay_valid() {
+    let mut valid = book();
+    let draft = valid.draft.as_mut().unwrap();
+    draft.gaps = vec!["Who covers Mondays?".into(), "Who covers Fridays?".into()];
+    let mut entries = crate::handbook::proposed_entries(draft).unwrap();
+    let gaps: Vec<_> = entries
+        .iter()
+        .filter(|e| e.title == "Open question")
+        .collect();
+    assert_eq!(gaps.len(), 2);
+    assert_ne!(gaps[0].guidance, gaps[1].guidance);
+    let mut manual = entries[0].clone();
+    manual.guidance = "Also file a copy with the duty registrar.".into();
+    entries.push(manual);
+    crate::handbook::validate(&entries).unwrap();
+    assert_eq!(valid.readiness()["review_ready"], true);
+}
+
+#[test]
 fn a_correct_decision_needs_actual_work_and_a_review_for_the_current_sample() {
     let mut w = book();
     let model = Uuid::new_v4();

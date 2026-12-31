@@ -244,6 +244,12 @@ export function knowledgeDesk({ api, node, byId, signIn, desk, inspect }) {
     check.autocomplete = "off";
     const checkLabel = field("Check claims against quotes", check);
     checkLabel.className = "knowledge-method";
+    const premise = input(false);
+    premise.type = "checkbox";
+    premise.autocomplete = "off";
+    const premiseLabel = field("Also check the question’s assumptions", premise);
+    premiseLabel.className = "knowledge-method";
+    premiseLabel.append(node("small", "Withhold the answer if a quote supports a related fact but misses a condition in your question."));
     const reviewer = node("select");
     reviewer.autocomplete = "off";
     const reviewLabel = field("Check with", reviewer);
@@ -290,6 +296,8 @@ export function knowledgeDesk({ api, node, byId, signIn, desk, inspect }) {
     reviewer.onchange = showReservation;
     check.onchange = () => {
       reviewLabel.hidden = !check.checked;
+      premiseLabel.hidden = !check.checked;
+      if (!check.checked) premise.checked = false;
       reviewer.replaceChildren(option("", "Same model as the answer"));
       const [author, team] = profile.value.split(":");
       for (const m of models) {
@@ -406,6 +414,7 @@ export function knowledgeDesk({ api, node, byId, signIn, desk, inspect }) {
         ? { "X-OpenEmployee-Save-Query": "1" } : undefined;
       const [model, team] = profile.value.split(":");
       const checkSupport = check.checked;
+      const checkPremise = checkSupport && premise.checked;
       const checkProfile = checkSupport && reviewer.value ? reviewer.value : undefined;
       const followUp = again.checked ? previous : null;
       const saved = followUp && results.querySelector(".knowledge-answer-bar")
@@ -440,7 +449,8 @@ export function knowledgeDesk({ api, node, byId, signIn, desk, inspect }) {
         return;
       } else {
         const pending = send("ask", { request_id: crypto.randomUUID(), profile: model, team,
-          check_support:checkSupport, check_profile:checkProfile, previous:followUp,
+          check_support:checkSupport, check_premise:checkPremise || undefined,
+          check_profile:checkProfile, previous:followUp,
           collection_id, question:text, hybrid:mode.value === "hybrid" });
         let answer;
         try {
@@ -574,6 +584,7 @@ export function knowledgeDesk({ api, node, byId, signIn, desk, inspect }) {
         const chosen = select => select.selectedOptions[0]?.textContent;
         const items = [chosen(scope), mode.value && chosen(mode), chosen(profile)];
         if (check.checked) items.push(reviewer.value ? "Review: " + chosen(reviewer) : "Quote check on");
+        if (check.checked && premise.checked) items.push("Check assumptions");
         for (const item of items.filter(Boolean)) selection.append(node("span", item));
       }
       // Keep the publication tools reachable after the result, including by keyboard.
@@ -613,7 +624,7 @@ export function knowledgeDesk({ api, node, byId, signIn, desk, inspect }) {
       modes.append(find, ask);
       model.append(field("Answer with", profile));
       filters.append(model);
-      options.append(checkLabel, reviewLabel);
+      options.append(checkLabel, reviewLabel, premiseLabel);
       selectMode(false);
     }
     const top = node("div", "", "knowledge-query-head");
@@ -860,6 +871,20 @@ export function knowledgeDesk({ api, node, byId, signIn, desk, inspect }) {
         }
       };
       const engine = node("select"), embed = node("select"), rank = node("select"), team = node("select");
+      const format = node("select"), formatField = field("Ranking method", format);
+      format.append(option("scores", "Score every passage"), option("chat_choice", "Pick the first result with chat"));
+      const formatNote = node("small");
+      formatField.append(formatNote);
+      format.onchange = () => {
+        formatNote.textContent = format.value === "chat_choice"
+          ? "Use a chat profile with structured replies. The model picks one passage. Source decisions still apply."
+          : "Use a reranking endpoint that scores every passage.";
+      };
+      rank.onchange = () => {
+        formatField.hidden = format.disabled = !rank.value;
+        format.value = "scores";
+        format.onchange();
+      };
       const effort = node("select"), effortField = field("Search effort", effort);
       effort.append(option("", "Database setting"), option("128", "128"), option("256", "256"),
         option("exact", "Compare every passage"));
@@ -879,6 +904,7 @@ export function knowledgeDesk({ api, node, byId, signIn, desk, inspect }) {
       for (const t of teams) team.append(option(t.id, t.label));
       embed.required = true;
       rank.append(option("","No reranking"));
+      rank.onchange();
       embed.append(option("","Select a model"));
       for (const m of models) {
         embed.append(option(m.id,m.profile.label));
@@ -907,6 +933,7 @@ export function knowledgeDesk({ api, node, byId, signIn, desk, inspect }) {
         const backend = engine.value === "pgvector" ? { kind:"pgvector" } : { kind:"open_search", connection:engine.value };
         const settings = { backend, dimensions:Number(dimensions.value), embedding_profile:embed.value,
           rerank_profile:rank.value || null, team:team.value || null };
+        if (rank.value && format.value === "chat_choice") settings.rerank_format = format.value;
         if (backend.kind === "pgvector" && effort.value) {
           settings.pgvector_effort = effort.value === "exact" ? "exact" : Number(effort.value);
         }
@@ -927,7 +954,7 @@ export function knowledgeDesk({ api, node, byId, signIn, desk, inspect }) {
         return reload();
       });
       build.append(field("Backend", engine), field("Processing team",team), field("Embedding profile",embed),
-        field("Dimensions",dimensions), field("Reranker",rank), effortField);
+        field("Dimensions",dimensions), field("Reranker",rank), formatField, effortField);
       const state = node("p", "", "notice");
       state.setAttribute("role","status");
       function reconcile(items, live) {
@@ -1042,6 +1069,7 @@ export function knowledgeDesk({ api, node, byId, signIn, desk, inspect }) {
           settings.append(description, node("small", "Index ID: " + item.id),
             node("small", c.dimensions + " dimensions" + (where ? " / " + where : "")),
             node("small", c.rerank_profile ? "Reranker: " + name(c.rerank_profile) : "No reranking"));
+          if (c.rerank_format === "chat_choice") settings.append(node("small", "Ranking method: Chat picks the first result"));
           info.append(label, settings);
           const count = node("div", "", "index-coverage");
           count.append(node("strong", item.indexed.toLocaleString() + (item.indexed === 1 ? " passage" : " passages")));

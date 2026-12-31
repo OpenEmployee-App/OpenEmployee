@@ -10,7 +10,7 @@ from uuid import uuid4
 from playwright.sync_api import expect, sync_playwright
 
 from installed_recovery import Terms
-from exercise import Api, database, serving
+from fixture_api import Api, database, serving
 
 ROOT = Path(__file__).resolve().parents[2]
 

@@ -1142,7 +1142,7 @@ def inventory(rows):
     }
 
 
-def transcript(log):
+def transcript(log, *, allow_filtered=False):
     """Bind each libtest output block to its exact binary and passed, fully qualified test."""
     require("FAILED" not in log and not re.search(r"^error:", log, re.M),
             "unusable or failing SDK test log")
@@ -1156,8 +1156,9 @@ def transcript(log):
         require(target not in seen, f"duplicate SDK target: {target}")
         seen.add(target)
         output = output.split("Doc-tests ", 1)[0]
+        filtered = r"\d+" if allow_filtered else "0"
         totals = re.findall(r"^test result: ok\. (\d+) passed; 0 failed; (\d+) ignored; "
-                            r"(\d+) measured; 0 filtered out;", output, re.M)
+                            rf"(\d+) measured; {filtered} filtered out;", output, re.M)
         runs = re.findall(r"^running (\d+) tests?$", output, re.M)
         names = re.findall(r"^test ([\w:]+) \.\.\. ok$", output, re.M)
         require(len(totals) == 1 and totals[0][0] == str(len(names))

@@ -15,6 +15,7 @@ pub use derived::{Derivation, DerivationOperator};
 mod gaps;
 pub use gaps::ResearchGap;
 pub(crate) use gaps::{for_review, governing_changed};
+mod packet;
 mod purpose;
 pub use purpose::{BriefPurpose, BriefReview};
 mod quantity;
@@ -416,14 +417,11 @@ fn verbatim(text: &str, value: &str) -> bool {
         return false;
     }
     let word = |c: char| c.is_alphanumeric() || c == '_';
-    let intact = record_keys::intact_edge(text);
     // Both ends must be complete words, including in non-ASCII text.
-    text.match_indices(value).any(|(offset, _)| {
+    quotation::intact_occurrence(text, value, |offset| {
         let end = offset + value.len();
-        intact(offset)
-            && intact(end)
-            && !(value.starts_with(word) && text[..offset].ends_with(word)
-                || value.ends_with(word) && text[end..].starts_with(word))
+        !(value.starts_with(word) && text[..offset].ends_with(word)
+            || value.ends_with(word) && text[end..].starts_with(word))
     })
 }
 
@@ -690,6 +688,31 @@ fn an_approved_quantity_still_has_to_belong_to_the_requested_row() {
 }
 
 #[test]
+fn exact_text_requires_one_complete_occurrence_in_the_selected_source() {
+    let spec: FieldSpec =
+        serde_json::from_value(json!({"kind":"text","support":"verbatim"})).unwrap();
+    for (source, clipped, whole) in [
+        ("Signed by Jose\u{301}.", "Jose", "Jose\u{301}"),
+        ("Signer: O\u{2019}Neill.", "Neill", "O\u{2019}Neill"),
+        ("Status: pre-approved.", "approved", "pre-approved"),
+        ("Tier: low\u{2011}volume.", "low", "low\u{2011}volume"),
+        ("Rate: -12.5%.", "12.5", "-12.5%"),
+        ("Plan A: $450.00", "450.00", "$450.00"),
+    ] {
+        assert!(
+            !spec.matches_verbatim(source, clipped),
+            "{source} {clipped}"
+        );
+        assert!(spec.matches_verbatim(source, whole), "{source} {whole}");
+    }
+    assert!(spec.matches_verbatim("Not pre-approved; approved upon review.", "approved"));
+    assert!(spec.matches_verbatim("unrelated Red Red Red signed", "Red Red"));
+    assert!(!spec.matches_verbatim("王立研究所", "研究"));
+    let long = "x".repeat(1500);
+    assert!(spec.matches_verbatim(&long, &long));
+}
+
+#[test]
 fn supported_fields_use_complete_values_and_never_attach_to_unknowns() {
     let input = json!({"research_brief":{"question":"Who confirmed the appointment?","fields":["owner","date"],
         "field_specs":{"owner":{"kind":"text","support":"verbatim"},
@@ -852,6 +875,7 @@ pub(crate) struct Prepared {
     pub(crate) brief_reply_limit: Option<u32>,
     pub(crate) direct_brief_replies: bool,
     pub(crate) guided_brief_replies: bool,
+    pub(crate) review_packet_findings: bool,
 }
 
 impl Prepared {
@@ -900,6 +924,7 @@ impl Prepared {
             manifest,
             direct_brief_replies: lease.research_only() && policy.direct_brief_replies,
             guided_brief_replies: lease.research_only() && policy.guided_brief_replies,
+            review_packet_findings: lease.research_only() && policy.review_packet_findings,
             brief_reply_limit: if lease.research_only() {
                 brief_reply_limit
             } else {
@@ -1147,8 +1172,14 @@ impl Store {
         let mut tx = self.pool.begin().await?;
         let ctx = context(&mut tx, lease).await?;
         check_guidance(&mut tx, plan.reservation, plan.model.id).await?;
-        if ctx.mode == "replay" || research::policy(&mut tx, lease.seat_id).await?.is_none() {
+        let policy = research::policy(&mut tx, lease.seat_id)
+            .await?
+            .ok_or(Error::Denied)?;
+        if ctx.mode == "replay" {
             return Err(Error::Denied);
+        }
+        if policy.review_packet_findings && plan.is_reviewable_packet() {
+            packet::enforce_review(&mut tx, lease, plan.reservation, &mut finding.decision).await?;
         }
         let calculation = calculation::handoff::for_lease(&mut tx, lease).await?;
         if let Some(proof) = &calculation
@@ -1305,12 +1336,17 @@ impl Store {
         }
         set_state(&mut tx, lease.task_id, "waiting").await?;
         release(&mut tx, lease).await?;
+        let mut details = json!({"citations":finding.citations.len(),"revision":ctx.revision});
+        plan.record_selection(&mut details);
+        if details.get("packet_selection").is_some() {
+            details["reservation_id"] = json!(plan.reservation);
+        }
         log(
             &mut tx,
             ctx.agent,
             Some(lease.task_id),
             "knowledge.finding_submitted",
-            json!({"citations":finding.citations.len(),"revision":ctx.revision}),
+            details,
         )
         .await?;
         tx.commit().await?;

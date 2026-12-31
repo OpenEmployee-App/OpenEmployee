@@ -96,9 +96,14 @@ impl<'a> CopyFields<'a> {
     }
 }
 
-// Only flat forms with one unambiguous identifying row. A repeated ordinary
-// label invalidates that cell, not the rest of the record.
 fn form<'a>(text: &'a str, id: &str) -> Option<BTreeMap<String, Option<&'a str>>> {
+    let first = text.lines().next()?;
+    if let Some((name, _)) = first.split_once(['|', '\t'])
+        && matches!(key(name.trim_end()).as_str(), "id" | "record id" | "record")
+    {
+        return register(text, id);
+    }
+    // A repeated ordinary label invalidates that cell, not the rest of the record.
     let mut cells = BTreeMap::new();
     let mut identified = false;
     for line in text.lines() {
@@ -126,6 +131,57 @@ fn form<'a>(text: &'a str, id: &str) -> Option<BTreeMap<String, Option<&'a str>>
             .or_insert(Some(value));
     }
     identified.then_some(cells)
+}
+
+// A flat, unquoted register needs one explicit ID column and a single
+// matching row. Validate every row before relying on a cell: a malformed
+// trailing line could be a continuation or another copy of the same ID.
+fn register<'a>(text: &'a str, id: &str) -> Option<BTreeMap<String, Option<&'a str>>> {
+    let mut lines = text.lines();
+    let header = lines.next()?;
+    let separator = if header.contains('|') { '|' } else { '\t' };
+    let mixed = if separator == '|' { '\t' } else { '|' };
+    if text.contains([mixed, '"', '\u{2028}', '\u{2029}']) {
+        return None;
+    }
+    let labels: Vec<_> = header
+        .split(separator)
+        .map(|s| key(s.trim_matches(' ')))
+        .collect();
+    if !(2..=64).contains(&labels.len())
+        || labels.iter().any(|label| !valid_label(label))
+        || labels
+            .iter()
+            .skip(1)
+            .any(|label| matches!(label.as_str(), "id" | "record id" | "record"))
+        || labels.iter().collect::<BTreeSet<_>>().len() != labels.len()
+    {
+        return None;
+    }
+    let mut ids = BTreeSet::new();
+    let mut selected = None;
+    for line in lines {
+        if line.contains('\r') || ids.len() >= 128 {
+            return None;
+        }
+        let fields: Vec<_> = line.split(separator).map(|s| s.trim_matches(' ')).collect();
+        let record = fields[0];
+        if fields.len() != labels.len()
+            || references::reference(record) != Some(record)
+            || !ids.insert(record)
+        {
+            return None;
+        }
+        if record == id {
+            selected = Some(fields);
+        }
+    }
+    Some(
+        labels
+            .into_iter()
+            .zip(selected?.into_iter().map(Some))
+            .collect(),
+    )
 }
 
 fn agrees(text: &str, fact: &Value, unit: &mut Option<(bool, bool)>) -> bool {

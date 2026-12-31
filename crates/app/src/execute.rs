@@ -467,7 +467,7 @@ impl Runtime {
         &self,
         store: &Store,
         lease: &Lease,
-        plan: &Planning,
+        plan: &mut Planning,
         key: Option<&Keyring>,
         deadline: Instant,
     ) -> Result<Next, ModelError> {
@@ -1377,14 +1377,14 @@ impl Runtime {
                 store.plan_live(lease).await
             }
             .await;
-            let plan = match preparation {
+            let mut plan = match preparation {
                 Err(Error::ModelUnavailable) if lease.research_only() => {
                     store.hold(lease, "brief_model_not_started").await?;
                     return Ok(Step::Held { task_id });
                 }
                 other => other?,
             };
-            let next = self.model(store, lease, &plan, key, deadline).await;
+            let next = self.model(store, lease, &mut plan, key, deadline).await;
             if next.is_ok() {
                 refresh(store, lease, key, Refresh::Dependencies).await?;
             }

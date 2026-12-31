@@ -1,6 +1,7 @@
 use super::*;
 use openemployee_store::calculation::{Proof, Review, Specification};
 mod lookup;
+pub(super) mod qualification;
 mod suggest;
 mod table;
 

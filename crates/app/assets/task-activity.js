@@ -1,4 +1,16 @@
 const labels = {
+  "browser.handoff_created": "Employee paused for private sign-in",
+  "browser.private_step": "Private sign-in · contents hidden",
+  "browser.handoff_returned": "Sign-in checked, control returned",
+  "browser.navigation_blocked": "Private navigation stopped",
+  "browser.handoff_expired": "Sign-in expired",
+  "browser.handoff_revoked": "Sign-in stopped by reviewer",
+  "browser.handoff_uncertain": "Sign-in needs an independent check",
+  "browser.handoff_reviewed": "Result check recorded, task still paused",
+  "browser.inspection_queued": "Portal inspection requested",
+  "browser.matched": "Approved form recognized",
+  "browser.needs_review": "Portal change needs review",
+  "artifact.published": "File published",
   "task.assigned": "Task assigned",
   "task.routed": "Assignment routed",
   "task.procedure_watch": "Idle check found a changed procedure",
@@ -31,7 +43,7 @@ const labels = {
   "effect.verified": "Action verified"
 };
 
-export function taskActivity(node, events) {
+export function taskActivity(node, events, title = "Recent activity") {
   const history = node("details", "", "task-activity");
   const list = node("ol");
   let day = "";
@@ -53,9 +65,126 @@ export function taskActivity(node, events) {
     row.append(step);
     list.append(row);
   }
-  history.append(node("summary", "Recent activity"), list);
+  history.append(node("summary", title), list);
   history.hidden = !list.childElementCount;
   return history;
+}
+
+export function browserSignIn({api, node, current, task, pendingRequests, refresh}) {
+  const panel = node("section", "", "private-sign-in");
+  const heading = node("h4", "Private sign-in");
+  const body = node("div"), status = node("p");
+  const path = "/tasks/" + task.id + "/browser-handoffs";
+  panel.setAttribute("aria-label", "Private sign-in");
+  panel.hidden = true;
+  heading.tabIndex = -1;
+  status.setAttribute("role", "status");
+  panel.append(heading, status, body);
+  let revision = 0;
+  const showing = visit => current() && panel.isConnected && visit === revision;
+  function button(text, action, style = "secondary") {
+    const control = node("button", text, style);
+    control.type = "button";
+    control.onclick = action;
+    return control;
+  }
+  async function write(visit, route, data) {
+    if (!showing(visit) || pendingRequests.has(task.id)) return;
+    const check = ++revision;
+    body.replaceChildren();
+    status.textContent = "Saving…";
+    heading.focus();
+    const request = api(route, {method:"POST", body:JSON.stringify(data)});
+    pendingRequests.set(task.id, request);
+    let confirmed = false;
+    try {
+      await request;
+      confirmed = true;
+    } catch {
+      // A lost response may already have paused the employee. Read before another change.
+    } finally {
+      if (pendingRequests.get(task.id) === request) pendingRequests.delete(task.id);
+    }
+    if (!showing(check)) return;
+    if (confirmed) await refresh();
+    else {
+      status.textContent = "The change wasn’t confirmed. Check the current task before trying again.";
+      body.append(button("Check status", refresh));
+    }
+  }
+  async function show() {
+    const visit = ++revision;
+    try {
+      const result = await api(path);
+      if (!showing(visit)) return;
+      const {options, handoff, events} = result;
+      if (result.task_id !== task.id || result.seat_id !== task.seat_id || result.task_revision !== task.revision) return;
+      if (!options && !handoff && !events.some(item => item.event.startsWith("browser."))) return;
+      panel.hidden = false;
+      const actions = node("div", "", "request-choices");
+      if (options || handoff) {
+        const target = handoff || options;
+        const origin = node("strong", target.origin);
+        const time = node("time", new Date(target.expires_at).toLocaleString());
+        time.dateTime = target.expires_at;
+        const destination = node("p");
+        destination.append(origin, " · ", target.expired ? "Expired " : "Expires ", time);
+        body.append(destination);
+      }
+      if (handoff) {
+        const route = "/browser-handoffs/" + handoff.id;
+        if (handoff.state === "reconciliation") {
+          status.textContent = "Submission uncertain. Check the original portal without signing in again.";
+          body.append(node("p", "Publish a redacted result check in Task files, then select its exact revision. This does not restart the task."));
+          const page = await api("/tasks/" + task.id + "/files");
+          if (!showing(visit)) return;
+          const select = node("select"), label = node("label", "Published result check");
+          select.append(new Option("Choose the file you verified", ""));
+          for (const file of page.items || []) {
+            if (["team","requester"].includes(file.audience) && file.seat_id === task.seat_id) {
+              select.append(new Option(file.label + " · " + file.id, file.id));
+            }
+          }
+          if (select.options.length > 1) {
+            label.append(select);
+            body.append(label);
+            const verify = button("Record result check", () => {
+              if (select.value) write(visit, route + "/reconcile", {task_revision:task.revision, artifact_id:select.value});
+            });
+            verify.disabled = true;
+            select.onchange = () => { verify.disabled = !select.value; };
+            actions.append(verify);
+          }
+        } else {
+          status.textContent = handoff.expired ? "Sign-in expired. Stop it to review the task."
+            : handoff.state === "pending" ? "Employee paused. Waiting for the assigned person."
+            : "Employee paused. The assigned person controls the private browser.";
+          if (handoff.is_assigned && handoff.state === "pending" && !handoff.expired) {
+            body.append(node("p", "Open this request on your managed workstation. Never paste a password or code into the task."),
+              node("p", "Task: " + task.id), node("p", "Sign-in request: " + handoff.id));
+          }
+          actions.append(button("Stop private sign-in", () => write(visit, route + "/revoke", {})));
+        }
+      } else if (options) {
+        body.append(node("p", options.role + " · " + options.capability + " · " + options.resource),
+          node("p", "Pause this task and sign in on your managed workstation. Sign-in never approves a business action."));
+        actions.append(button("Request private sign-in", () => write(visit, path, {
+          id:crypto.randomUUID(), task_id:task.id, seat_id:task.seat_id, task_revision:task.revision,
+          assigned_human:options.assigned_human, origin:options.origin, grant_digest:options.grant_digest,
+          expires_at:options.expires_at, state:"pending"
+        })));
+      } else heading.textContent = "Portal activity";
+      actions.append(button("Check status", refresh, "quiet"));
+      body.append(actions, taskActivity(node, events, "Browser activity · past 7 days"));
+    } catch (error) {
+      if (!showing(visit)) return;
+      panel.hidden = [401,403,404].includes(error.status);
+      status.textContent = "Private sign-in status is unavailable. Check before continuing.";
+      body.replaceChildren(button("Check status", refresh));
+    }
+  }
+  queueMicrotask(() => { if (current() && panel.isConnected) show(); });
+  return panel;
 }
 
 export function taskDiagnostics({api, node, current, task, employee}) {

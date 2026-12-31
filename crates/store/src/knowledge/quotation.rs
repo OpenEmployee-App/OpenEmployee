@@ -1,4 +1,5 @@
 use super::KnowledgeHit;
+use openemployee_domain::calculation::complete_numbers;
 use unicode_segmentation::UnicodeSegmentation;
 
 impl KnowledgeHit {
@@ -72,24 +73,47 @@ impl KnowledgeHit {
 }
 
 fn contains_quote(text: &str, quote: &str) -> bool {
-    if quote.len() > 1024 || quote.trim().is_empty() || !text.contains(quote) {
+    quote.len() <= 1024 && intact_occurrence(text, quote, |_| true)
+}
+
+// Field values and quotations have different limits and word rules. Test
+// all requirements at one occurrence, never against two separate matches.
+pub(super) fn intact_occurrence(text: &str, quote: &str, accept: impl Fn(usize) -> bool) -> bool {
+    if quote.trim().is_empty() || !text.contains(quote) {
         return false;
     }
     // A verbatim substring can invert meaning ("eligible" in "ineligible").
     // Check every occurrence, including one that overlaps an earlier match.
     let intact = super::record_keys::intact_edge(text);
-    let edges: Vec<_> = text
+    let mut edges: Vec<_> = text
         .split_word_bound_indices()
         .map(|(index, _)| index)
         .filter(|&index| intact(index))
         .chain([text.len()])
         .collect();
+    if text.contains('$') {
+        // Word breaks around a currency mark can discard an accounting
+        // sign. Check each source occurrence before accepting either edge.
+        let mut amounts = complete_numbers(text)
+            .filter(|n| n.raw.contains('$'))
+            .peekable();
+        edges.retain(|&edge| {
+            while amounts
+                .peek()
+                .is_some_and(|n| n.offset + n.raw.len() <= edge)
+            {
+                amounts.next();
+            }
+            amounts.peek().is_none_or(|n| n.offset >= edge)
+        });
+    }
     edges.iter().any(|&start| {
         let end = start + quote.len();
         text[start..].starts_with(quote)
             && edges.binary_search(&end).is_ok()
             && !splits_token(&text[..start], &text[start..])
             && !splits_token(&text[..end], &text[end..])
+            && accept(start)
     })
 }
 
@@ -184,6 +208,31 @@ mod tests {
         ] {
             assert!(!contains_quote(excerpt, fragment), "{excerpt}: {fragment}");
             assert!(contains_quote(excerpt, excerpt));
+        }
+    }
+
+    #[test]
+    fn a_dollar_debit_cannot_be_quoted_as_a_credit() {
+        for (source, clipped) in [
+            ("Adjustment: -$85", "$85"),
+            ("Adjustment: -$85", "85"),
+            ("Rent: ($85)", "$85"),
+            ("A: Rent\tB: ( $ 85 )", "85"),
+            ("A: Rent\tB: ( $ 85 )", "( $ 85"),
+            ("A: Rent\tB: ( $ 85 )", "$ 85 )"),
+            ("A: Rent\tB: (\u{a0}$\u{202f}85\u{a0})", "85"),
+        ] {
+            assert!(!contains_quote(source, clipped), "{source}: {clipped}");
+            assert!(contains_quote(source, source));
+        }
+        for (source, quote) in [
+            ("Adjustment: -$85; payment $85", "$85"),
+            ("A: Rent\tB: ( $ 85 )", "( $ 85 )"),
+            ("Rent: ($85)", "($85)"),
+            ("Annual report (2025)", "2025"),
+            ("A: $85\tB: 85", "85"),
+        ] {
+            assert!(contains_quote(source, quote), "{source}: {quote}");
         }
     }
 

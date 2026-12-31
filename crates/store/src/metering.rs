@@ -114,6 +114,7 @@ async fn current_worker(
     .fetch_optional(&mut **tx)
     .await?
     .ok_or(Error::Denied)?;
+    crate::swarm::model(tx, task, profile, None).await?;
     if let Some(receipt) = report_receipt {
         if !matches!(origin, CallOrigin::Task(_)) || processor || profile != pinned {
             return Err(Error::Denied);
@@ -228,6 +229,15 @@ impl Store {
         profile: Uuid,
         origin: CallOrigin,
     ) -> Result<ModelMeter, Error> {
+        self.start_bounded_model_call(profile, origin, None).await
+    }
+
+    pub async fn start_bounded_model_call(
+        &self,
+        profile: Uuid,
+        origin: CallOrigin,
+        token_ceiling: Option<u64>,
+    ) -> Result<ModelMeter, Error> {
         let _stage = crate::search_timing::Stage::Dispatch.enter();
         let mut tx = crate::search_timing::begin(&self.pool, None).await?;
         current_worker(&mut tx, profile, origin).await?;
@@ -270,8 +280,9 @@ impl Store {
                     SELECT id,rates FROM model_rate_versions WHERE profile_id=m.id ORDER BY id DESC LIMIT 1
                 ) v ON true WHERE m.id=$2 AND m.enabled
              ), created AS (
-                INSERT INTO model_calls(id,profile_id,rate_id,purpose,reservation_id,probe_id,probe_slot,processing_id,day,started_at)
-                SELECT $1,p.id,p.rate_id,$3,$4,$5,$6,$7,p.day,statement_timestamp()
+                INSERT INTO model_calls(id,profile_id,rate_id,purpose,reservation_id,probe_id,probe_slot,processing_id,day,started_at,swarm_token_ceiling)
+                SELECT $1,p.id,p.rate_id,$3,$4,$5,$6,$7,p.day,statement_timestamp(),
+                    CASE WHEN EXISTS(SELECT FROM swarm_children WHERE task_id=r.task_id) THEN $8::bigint END
                 FROM profile p LEFT JOIN model_reservations r ON r.id=$4 AND r.profile_id=p.id
                   AND EXISTS(SELECT 1 FROM leases l WHERE l.seat_id=r.seat_id
                     AND l.task_id=r.task_id AND l.generation=r.lease_generation
@@ -284,6 +295,7 @@ impl Store {
              ) SELECT free,rates FROM profile,created")
             .bind(id).bind(profile).bind(purpose).bind(reservation).bind(probe).bind(slot)
             .bind(match origin {CallOrigin::Processing(id) | CallOrigin::Gateway(id)=>Some(id), _=>None})
+            .bind(token_ceiling.and_then(|t|i64::try_from(t).ok()))
             .fetch_optional(&mut *tx).await?.ok_or(Error::Conflict("request is not available for dispatch"))?;
         tx.commit().await?;
         crate::search_timing::dispatched();

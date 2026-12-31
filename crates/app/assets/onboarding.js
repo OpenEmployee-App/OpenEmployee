@@ -785,10 +785,13 @@ export function onboardingDesk({ api, byId, node, studio }) {
     return panel;
   }
 
-  function teacherDraftForm(path, back) {
+  function teacherDraftForm(path, back, replacing) {
     const form = node("form", "", "teacher-draft");
     const header = node("div", "", "interview-direct");
-    header.append(node("strong", "Write the first draft"), back);
+    header.append(node("strong", replacing ? "Write a replacement draft" : "Write the first draft"), back);
+    if (replacing) {
+      form.append(node("p", "Your saved answers and open questions carry over. Write new duties and examples. Saving clears the earlier practice results."));
+    }
     const box = (parent, caption, limit, rows = 2) => {
       const control = node(rows ? "textarea" : "input");
       if (rows) control.rows = rows;
@@ -906,7 +909,8 @@ export function onboardingDesk({ api, byId, node, studio }) {
       questions().some(q => new TextEncoder().encode(q).length > 1000) ? "Use up to 24 short questions, one per line." : "");
     const footer = node("div", "", "draft-submit");
     footer.append(node("small", "Your 11 answers become the handbook. No tools are added."), node("button", "Save my draft"));
-    form.append(header, reusable, library, items, add, field("Open questions (optional, one per line)", gaps), footer);
+    form.prepend(header);
+    form.append(reusable, library, items, add, field(replacing ? "Additional open questions (one per line)" : "Open questions (optional, one per line)", gaps), footer);
     form.onsubmit = event => {
       event.preventDefault();
       saveEdit(path + "/teacher-draft", {version:version(), title:title.value.trim(), mission:mission.value.trim(),
@@ -918,6 +922,7 @@ export function onboardingDesk({ api, byId, node, studio }) {
   function review({formatHelp = false, truncated = false, draftOptions, recovering = false, manual = {}} = {}) {
     handoff.clear();
     const { id, workbook, readiness, next_topics } = current;
+    const needsRedraft = readiness.redraft_required === true;
     const path = "/onboarding/" + id;
     const title = workbook.setup.brief.title;
     const interview = interviews.find(item => item.id === id) ||
@@ -937,6 +942,8 @@ export function onboardingDesk({ api, byId, node, studio }) {
       const remaining = node("details");
       remaining.append(node("summary", "Remaining topics"), node("p", readiness.unresolved.map(name).join(", ")));
       coverage.append(remaining);
+    } else if (needsRedraft) {
+      coverage.append(node("span", "A new draft is required before review."));
     } else {
       coverage.append(node("span", workbook.draft ? "Review the role and practice cases." : "Ready to draft a role and handbook."));
     }
@@ -978,7 +985,11 @@ export function onboardingDesk({ api, byId, node, studio }) {
             } else {
               const hit = references.items.find(row => row.reference === ref);
               if (!hit) throw new Error("The source is no longer available.");
-              body.append(node("strong", hit.title + " / " + hit.locator + " / " + hit.revision), node("p", hit.excerpt));
+              body.append(node("strong", hit.title + " / " + hit.locator + " / " + hit.revision));
+              if (hit.excerpt_truncated === true) {
+                body.append(node("p", "This interview uses only the first 1,600 characters. Check the full passage in Knowledge for exceptions before confirming.", "interview-direct"));
+              }
+              body.append(node("p", hit.excerpt));
             }
           }
         } catch (error) {
@@ -1122,7 +1133,18 @@ export function onboardingDesk({ api, byId, node, studio }) {
       return;
     }
 
-    if (workbook.draft) {
+    if (needsRedraft) {
+      const panel = node("section", "", "practice-panel");
+      panel.append(node("h4", "Rebuild the handbook from your answers"),
+        node("p", "This draft has missing or repeated topics. Write a replacement from your 11 saved answers, or use an approved model. Earlier versions stay available."));
+      const prior = node("details");
+      prior.append(node("summary", "Previous handbook (read only)"));
+      for (const entry of workbook.draft.handbook) {
+        prior.append(node("strong", name(entry.topic)), node("p", entry.guidance));
+      }
+      panel.append(prior);
+      page.append(panel);
+    } else if (workbook.draft) {
       const draft = workbook.draft;
       const setup = node("details");
       setup.append(node("summary", "Before starting work"),
@@ -1324,9 +1346,9 @@ export function onboardingDesk({ api, byId, node, studio }) {
       manual.form.querySelector("input, textarea").focus();
     };
     const write = button("Write the draft myself", () => edit(write, "Back to draft options",
-      back => teacherDraftForm(path, back)));
+      back => teacherDraftForm(path, back, needsRedraft)));
     const offerDraft = first => {
-      if (workbook.draft || next_topics.length) return;
+      if ((workbook.draft && !needsRedraft) || next_topics.length) return;
       if (first) write.className = "";
       teacherOption.append(write, node("small", "Keep all 11 answers. No model request."));
       if (first) model.prepend(teacherOption);
@@ -1467,7 +1489,7 @@ export function onboardingDesk({ api, byId, node, studio }) {
     action.onclick = () => requestRound();
     const controls = operation === "recommend" && truncated ? node("div", "", "interview-action") : assistance;
     controls.append(field("Approved model", select), cost);
-    if (workbook.draft) {
+    if (workbook.draft && !needsRedraft) {
       const reviewed = node("input");
       const test = node("button", workbook.exercise ? "Run practice again" : "Run practice test");
       const access = node("small");
@@ -1558,7 +1580,7 @@ export function onboardingDesk({ api, byId, node, studio }) {
       offerDraft(Boolean(draftOptions));
     }
     if (workbook.draft) {
-      drafting.open = Boolean(draftOptions);
+      drafting.open = needsRedraft || Boolean(draftOptions);
       page.querySelector(".practice-panel").append(model);
     } else page.append(model);
   }

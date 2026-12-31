@@ -298,6 +298,8 @@ impl Store {
             None,
         )
         .await?;
+        crate::swarm::workspace(&mut tx, lease.task_id(), resource.id).await?;
+        crate::swarm::storage(&mut tx, lease.task_id(), script.len() as i64).await?;
         sqlx::query("INSERT INTO workspace_code_jobs(id,task_id,seat_id,lease_id,task_revision,policy_revision,script,package_ids,state,project_id)
              VALUES($1,$2,$3,$4,$5,$6,$7,$8,'queued',$9)")
             .bind(job).bind(lease.task_id).bind(lease.seat_id).bind(resource.id).bind(ctx.revision)
@@ -613,6 +615,14 @@ impl WorkspaceController {
             if out != "uncertain" {
                 sqlx::query("UPDATE tasks SET state='queued',revision=revision+1,ready_at=clock_timestamp(),updated_at=clock_timestamp() WHERE id=$1")
                     .bind(job.request.task).execute(&mut *tx).await?;
+                // The completed lease advances only its own swarm checkpoint.
+                sqlx::query("UPDATE swarm_children c SET task_revision=t.revision
+                    FROM swarm_workspaces sw JOIN workspace_code_jobs j ON j.lease_id=sw.lease_id
+                    JOIN tasks t ON t.id=j.task_id
+                    WHERE sw.lease_id=$1 AND c.execution_id=sw.execution_id AND c.run_id=sw.run_id
+                    AND c.task_id=t.id AND c.seat_id=t.seat_id AND c.task_revision=j.task_revision
+                    AND t.revision=j.task_revision+1 AND c.state='running' AND c.retired_at IS NULL")
+                    .bind(lease).execute(&mut *tx).await?;
             }
             let actor: Uuid = sqlx::query_scalar("SELECT principal_id FROM seats WHERE id=$1")
                 .bind(job.seat_id)

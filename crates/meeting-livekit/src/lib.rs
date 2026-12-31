@@ -110,6 +110,10 @@ pub enum Event {
     PromiseSubmitted,
     Transcript {
         text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        participant_sid: Option<String>,
+        #[serde(default)]
+        overlap: bool,
     },
 }
 

@@ -5,6 +5,7 @@ mod copying;
 mod gaps;
 mod guidance;
 mod initial;
+mod packet_review;
 mod procedure;
 mod reply;
 mod standby;
@@ -264,6 +265,8 @@ async fn check_brief_cycle(pool: sqlx::PgPool) {
         }
         if ctx["request"]["research_brief"]["question"]=="Oversized packet" {
             assert_eq!(ctx["knowledge"]["review_set_available"],false);
+            assert!(ctx["knowledge"].get("packet_in_view").is_none());
+            assert!(guidance.contains(r#""action":"search""#));
             if let Some(issue) = ctx["knowledge"].get("retry_issue") {
                 assert_eq!(issue,"lookup");
                 assert!(guidance.contains("last lookup was unavailable"));
@@ -274,6 +277,9 @@ async fn check_brief_cycle(pool: sqlx::PgPool) {
             return Json(json!({"choices":[{"message":{"content":action.to_string()}}]}));
         }
         if ctx["request"]["research_brief"]["question"]=="Inspect the packet" {
+            assert_eq!(ctx["knowledge"]["packet_in_view"],true);
+            assert!(!guidance.contains(r#""action":"search""#));
+            assert!(!guidance.contains(r#""action":"expand""#));
             assert_eq!(ctx["knowledge"]["last_result_count"],1);
             assert_eq!(ctx["knowledge"]["searches_remaining"],2);
             assert_eq!(ctx["knowledge"]["review_set_available"],false);
@@ -480,6 +486,7 @@ async fn check_brief_cycle(pool: sqlx::PgPool) {
                     brief_reply_tokens: None,
                     direct_brief_replies: false,
                     guided_brief_replies: false,
+                    review_packet_findings: false,
                 }),
             },
         )
@@ -676,6 +683,7 @@ async fn check_brief_cycle(pool: sqlx::PgPool) {
             assert_eq!(entries[0]["text_filtered"], false);
             assert_eq!(passages.len(), n + 1);
             assert!(!knowledge.to_string().contains("ALT-93"));
+            assert!(knowledge.get("packet_in_view").is_none());
             assert_eq!(knowledge["review_set_available"], false);
             let chosen: Option<Vec<Uuid>> =
                 sqlx::query_scalar("SELECT chosen FROM task_research WHERE task_id=$1")
@@ -740,6 +748,7 @@ async fn check_brief_cycle(pool: sqlx::PgPool) {
             let lease = store.claim_live().await.unwrap().unwrap();
             assert_eq!(lease.task_id(), task.id);
             let first = store.plan_live(&lease).await.unwrap().knowledge.unwrap();
+            assert_eq!(first["packet_in_view"], true);
             assert_eq!(first["passages"].as_array().unwrap().len(), 8);
             assert_eq!(
                 first["passages"][0]["citation"],
@@ -781,6 +790,7 @@ async fn check_brief_cycle(pool: sqlx::PgPool) {
             let lease = store.claim_live().await.unwrap().unwrap();
             let plan = store.plan_live(&lease).await.unwrap();
             let (window, labels) = plan.brief_context().unwrap();
+            assert!(window.get("packet_in_view").is_none());
             assert_eq!(window["last_result_count"], 1);
             assert_eq!(window["searches_remaining"], 1);
             assert_eq!(window["retained"], json!(["P1", "P2", "P3"]));

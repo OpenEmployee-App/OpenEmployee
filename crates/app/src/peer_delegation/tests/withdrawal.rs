@@ -70,6 +70,51 @@ async fn receiving_reviewer_loses_readback_during_a_grant_wait(pool: sqlx::PgPoo
 
 #[sqlx::test(migrator = "openemployee_store::MIGRATOR")]
 #[ignore = "requires disposable PostgreSQL"]
+async fn demotion_during_confirmation_cannot_record_a_late_receipt(pool: sqlx::PgPool) {
+    let (c, _, child, attempt) = interrupted(pool).await;
+    let permit = c
+        .store
+        .prepare_live_reconciliation(&c.recipient, attempt)
+        .await
+        .unwrap();
+    let evidence = json!({"key":"ENG-7","fields":{"summary":"Review ready"},
+        "applied_attempt":attempt,
+        "record_version_sha256":openemployee_domain::sha256(b"\"issue-v42\"")});
+    let result = super::terms::while_waiting_for_grant(
+        &c,
+        c.store
+            .confirm_live_reconciliation(&c.recipient, permit, evidence),
+        async {
+            // A foreign-key check may proceed, but a competing task edit must wait.
+            let conflict = sqlx::query("SELECT id FROM tasks WHERE id=$1 FOR NO KEY UPDATE NOWAIT")
+                .bind(child)
+                .execute(c.store.postgres())
+                .await
+                .unwrap_err();
+            assert_eq!(
+                conflict
+                    .as_database_error()
+                    .and_then(|e| e.code())
+                    .as_deref(),
+                Some("55P03")
+            );
+            c.store
+                .add_membership(&c.admin, c.recipient.id(), c.recipient_team, "member")
+                .await
+                .unwrap();
+        },
+    )
+    .await;
+    assert!(matches!(result, Err(Error::Denied | Error::NotFound)));
+    let detail = c.store.detail(&c.recipient, child).await.unwrap();
+    assert!(detail.receipts.is_empty());
+    assert!(detail.result_check.is_none());
+    assert_eq!(detail.task.state, "needs_reconciliation");
+    assert_eq!(c.site.writes.load(Ordering::SeqCst), 1);
+}
+
+#[sqlx::test(migrator = "openemployee_store::MIGRATOR")]
+#[ignore = "requires disposable PostgreSQL"]
 async fn a_replacement_grant_cannot_settle_the_original_attempt(pool: sqlx::PgPool) {
     let (c, id, child, attempt) = interrupted(pool).await;
     let permit = c

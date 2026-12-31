@@ -69,6 +69,9 @@ impl Assessment {
 
 impl Workbook {
     fn review_work(&mut self, change: ExerciseReview) -> Result<(), Error> {
+        if let Some(draft) = &self.draft {
+            draft.check_handbook_topics()?;
+        }
         let sample = self
             .samples()
             .ok_or(Error::Conflict("run the practice cases first"))?;
@@ -114,6 +117,7 @@ impl Workbook {
             .draft
             .clone()
             .ok_or(Error::Conflict("draft a role first"))?;
+        draft.check_handbook_topics()?;
         let mut scenario = change.scenario;
         scenario.situation = scenario.situation.trim().to_owned();
         scenario.expected = scenario.expected.trim().to_owned();
@@ -219,7 +223,8 @@ impl Workbook {
             "passed":states.iter().filter(|s|**s==Status::Passed).count(),
             "failed":states.iter().filter(|s|matches!(s,Status::WrongDecision|Status::Failed)).count(),
             "unreviewed":states.iter().filter(|s|**s==Status::NeedsReview).count(),
-            "complete":covered==duties.len() && !duties.is_empty() && draft.gaps.is_empty()}))
+            "complete":covered==duties.len() && !duties.is_empty() && draft.gaps.is_empty()
+                && draft.check_handbook_topics().is_ok()}))
     }
 }
 

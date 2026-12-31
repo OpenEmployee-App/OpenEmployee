@@ -166,9 +166,17 @@ review settings. Use a new request ID for each new question. Omit
   "profile": "94565cb5-ff2c-4740-9c64-80c3c44c35b6",
   "question": "Who must approve a renewal?",
   "check_support": true,
+  "check_premise": true,
   "check_profile": "3c587a75-8655-46ea-90e6-5604d7335e5e"
 }
 ```
+
+Select **Also check the question’s assumptions** to require the reviewer
+to check each premise separately from its answer. For example, an order
+date does not establish when the goods arrived. The optional
+`check_premise` flag requires `check_support: true` and uses the same
+review call. Missing or malformed decisions fail the request. A model
+review cannot authorize an action or verify a real-world outcome.
 
 When the reviewer declines any claim the response has `support_checked:
 true`, `insufficient: true` and an empty `claims` list. The evidence reference
@@ -282,6 +290,19 @@ Authenticated management endpoints under `/api/v1/knowledge`:
   text out of the schema. The authorized model still receives those
   details in its normal messages. This setting is off by default and
   never applies to the separate quantity review.
+  Optional `policy.review_packet_findings: true` requires one extra metered call
+  to the same model before accepting an eligible small case-file draft. Select
+  direct answers, guided replies and the 8,192-token limit first. Requesters
+  select **Assess a small case file** under **Research goal** in Work Desk.
+  Choosing **Read a small case file first** on a draft or reconciliation
+  alone does not request this extra call. The option
+  applies to a complete, unfiltered published packet of up to eight requested
+  fields without a prescribed purpose, derived fields or explicit support
+  checks. Other assignments retain their existing review paths. Both calls
+  share the original lease, source permissions, deadline and spending limits.
+  If the second call cannot run or cannot produce a valid reply, the first
+  draft is not accepted. A second model reading cannot clear an escalation,
+  authorize an action or replace human review.
 
 If a draft is rejected, the reviewer sees a fixed reason such as an invalid
 decision or missing citations. A retry requires reviewer access and uses

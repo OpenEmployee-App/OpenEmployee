@@ -21,7 +21,7 @@ from installed_recovery import Terms
 from appearance_delivery import check_delivery
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "evaluation"))
-from exercise import Api, RequestFailure, database, serving
+from fixture_api import Api, RequestFailure, database, serving
 from appearance_navigation import check_reviewer, reachable
 from desktop_zoom import emulate
 

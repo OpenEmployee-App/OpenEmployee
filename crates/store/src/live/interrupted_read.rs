@@ -75,6 +75,7 @@ pub(crate) async fn discard_job_read(tx: &mut Tx<'_>, task: Uuid) -> Result<bool
     let base = crate::task_evidence::effect_digest(
         tx,
         task,
+        &effect,
         effect.digest(task, row.revision, row.policy),
     )
     .await?;

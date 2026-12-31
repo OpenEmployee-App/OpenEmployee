@@ -510,7 +510,8 @@ export function handbookDesk({ api, byId, node }) {
         if (!current()) return;
         if ([401, 403, 404, 409].includes(error.status)) {
           reset();
-          status.textContent = "The interview, handbook or source access changed. Reload before continuing.";
+          status.textContent = error.status === 409 && error.code === "conflict" ? error.message
+            : "The interview, handbook or source access changed. Reload before continuing.";
           status.classList.add("error");
           const retry = button("Reload handbook", () => reload());
           panel.append(retry);

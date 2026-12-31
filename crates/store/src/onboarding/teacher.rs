@@ -1,5 +1,5 @@
-//! A teacher may supply a first role and its private examples after the
-//! interview. Only the original workbook supplies handbook text and sources.
+//! A teacher may supply a first role or replace an unusable legacy draft.
+//! Only the original workbook supplies handbook text and sources.
 use super::*;
 use openemployee_domain::Duty;
 
@@ -28,6 +28,17 @@ struct TaughtDuty {
 struct Example {
     situation: String,
     expected: String,
+}
+
+impl Workbook {
+    pub fn accepts_teacher_draft(&self) -> bool {
+        self.pending.is_empty()
+            && self.next_topics().is_empty()
+            && self
+                .draft
+                .as_ref()
+                .is_none_or(|draft| draft.check_handbook_topics().is_err())
+    }
 }
 
 impl TeacherDraft {
@@ -74,7 +85,7 @@ impl TeacherDraft {
     }
 
     fn build(self, book: &Workbook) -> Result<OnboardingDraft, Error> {
-        if book.draft.is_some() || !book.pending.is_empty() || !book.next_topics().is_empty() {
+        if !book.accepts_teacher_draft() {
             return Err(Error::Conflict(
                 "Finish the interview before creating a first draft.",
             ));
@@ -116,15 +127,18 @@ impl TeacherDraft {
                 evidence: d.evidence.clone(),
             })
             .collect();
+        // Rebuilding a malformed handbook cannot silently close an open question.
+        let mut gaps = book
+            .draft
+            .as_ref()
+            .map(|d| d.gaps.clone())
+            .unwrap_or_default();
+        gaps.extend(self.gaps.into_iter().map(|gap| gap.trim().to_owned()));
         Ok(OnboardingDraft {
             role,
             handbook,
             scenarios,
-            gaps: self
-                .gaps
-                .into_iter()
-                .map(|gap| gap.trim().to_owned())
-                .collect(),
+            gaps,
         })
     }
 }

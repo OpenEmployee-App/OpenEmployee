@@ -190,6 +190,22 @@ fn procedure(version: &str) -> KnowledgeDocument {
     }
 }
 
+#[test]
+fn teaching_previews_flag_only_omitted_text_at_a_unicode_boundary() {
+    let complete = format!("{}{}", "a".repeat(1599), '\u{1f4da}');
+    let full = teaching_excerpt(json!({"reference":"E4"}), &complete);
+    assert_eq!(full, json!({"reference":"E4","excerpt":complete}));
+    let shortened = teaching_excerpt(json!({"reference":"E4"}), &format!("{complete}PRIVATE"));
+    assert_eq!(
+        shortened,
+        json!({
+            "reference":"E4",
+            "excerpt":complete,
+            "excerpt_truncated":true
+        })
+    );
+}
+
 fn model_result(ctx: &Value) -> Value {
     let topics = ctx["next_topics"].as_array().unwrap();
     let reference = ctx["company_evidence"][0]["reference"].as_str().unwrap();
@@ -550,6 +566,15 @@ fn model_labels_are_local_to_the_interview_and_do_not_prove_future_work() {
         .unwrap()
         .push(extra);
     failure(duplicate.to_string(), "interview_duplicate_duty");
+    let mut repeated = draft.clone();
+    let lines = repeated["value"]["handbook"].as_array_mut().unwrap();
+    let extra = lines
+        .iter()
+        .find(|row| row["topic"] == "escalation")
+        .unwrap()
+        .clone();
+    lines.push(extra);
+    failure(repeated.to_string(), "interview_coverage");
     for (pointer, value, category) in [
         (
             "/value/role/schema_version",
@@ -900,6 +925,7 @@ async fn onboarding_api_accepts_six_briefs_and_requires_explicit_handbook_adopti
     let change = Arc::new(AtomicBool::new(false));
     let truncate = Arc::new(AtomicBool::new(false));
     let partial = Arc::new(AtomicBool::new(false));
+    let duplicate_topic = Arc::new(AtomicBool::new(false));
     let malformed = Arc::new(AtomicBool::new(false));
     let checklist = Arc::new(AtomicBool::new(false));
     let worker_calls = Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -909,6 +935,7 @@ async fn onboarding_api_accepts_six_briefs_and_requires_explicit_handbook_adopti
             let change = change.clone();
             let truncate = truncate.clone();
             let partial = partial.clone();
+            let duplicate_topic = duplicate_topic.clone();
             let malformed = malformed.clone();
             let checklist = checklist.clone();
             let calls=worker_calls.clone();
@@ -918,6 +945,7 @@ async fn onboarding_api_accepts_six_briefs_and_requires_explicit_handbook_adopti
                 let change = change.clone();
                 let truncate = truncate.clone();
                 let partial = partial.clone();
+                let duplicate_topic = duplicate_topic.clone();
                 let malformed = malformed.clone();
                 let checklist = checklist.clone();
                 let calls=calls.clone();
@@ -962,6 +990,11 @@ async fn onboarding_api_accepts_six_briefs_and_requires_explicit_handbook_adopti
                         response["value"]["handbook"].as_array_mut().unwrap()
                             .retain(|line| line["topic"] != "escalation");
                         response["value"]["role"]["title"] = json!("Private rejected draft");
+                    }
+                    if duplicate_topic.swap(false, Ordering::SeqCst) {
+                        response["value"]["handbook"].as_array_mut().unwrap().push(json!({
+                            "topic":"escalation","guidance":"Private rejected draft: never ask the lender.","evidence":[]
+                        }));
                     }
                     if truncate.swap(false, Ordering::SeqCst) {
                         return Json(json!({"choices":[{"finish_reason":"length",
@@ -1308,41 +1341,41 @@ async fn onboarding_api_accepts_six_briefs_and_requires_explicit_handbook_adopti
         .await
         .unwrap()
         .processing_reservations;
-    partial.store(true, Ordering::SeqCst);
-    let rejected = run(&session["revision"], model, "draft")
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(rejected.status(), StatusCode::CONFLICT);
-    let error: Value = rejected.json().await.unwrap();
-    assert_eq!(error["error"]["code"], "interview_coverage");
-    assert!(
-        error["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("missing escalation")
-    );
-    assert!(!error.to_string().contains("Private rejected draft"));
-    let after: Value = client
-        .get(format!("{path}/{id}"))
-        .bearer_auth(&token)
-        .send()
-        .await
-        .unwrap()
-        .error_for_status()
-        .unwrap()
-        .json()
-        .await
-        .unwrap();
-    assert_eq!(after, session);
-    assert_eq!(
-        store
-            .company_spend(&human)
+    for (switch, reason, charge) in [
+        (&partial, "missing escalation", 4),
+        (&duplicate_topic, "repeats a topic", 8),
+    ] {
+        switch.store(true, Ordering::SeqCst);
+        let rejected = run(&session["revision"], model, "draft")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(rejected.status(), StatusCode::CONFLICT);
+        let error: Value = rejected.json().await.unwrap();
+        assert_eq!(error["error"]["code"], "interview_coverage");
+        assert!(error["error"]["message"].as_str().unwrap().contains(reason));
+        assert!(!error.to_string().contains("Private rejected draft"));
+        let after: Value = client
+            .get(format!("{path}/{id}"))
+            .bearer_auth(&token)
+            .send()
             .await
             .unwrap()
-            .processing_reservations,
-        before + 4
-    );
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(after, session);
+        assert_eq!(
+            store
+                .company_spend(&human)
+                .await
+                .unwrap()
+                .processing_reservations,
+            before + charge
+        );
+    }
     let live_replays: i64 = sqlx::query_scalar("SELECT count(*) FROM model_replay_checks")
         .fetch_one(store.postgres())
         .await
@@ -1581,6 +1614,7 @@ async fn onboarding_api_accepts_six_briefs_and_requires_explicit_handbook_adopti
                     brief_reply_tokens: None,
                     direct_brief_replies: false,
                     guided_brief_replies: false,
+                    review_packet_findings: false,
                 }),
             },
         )

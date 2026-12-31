@@ -5,6 +5,7 @@ import base64
 from datetime import datetime, timedelta, timezone
 import hashlib
 import io
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -427,6 +428,25 @@ def check_restore(compose, digest, generation, role_digest, api, invoice_task):
         return compose("exec", "-T", "-e", "DATABASE_URL", "api", "openemployee",
                        "--credential-key-file", "/tmp/recovered-key", *args, recovery=True)
 
+    # Challenge the installed executable against the same dump and objects,
+    # but omit the credential key. Never mutate the known-good backup.
+    compose("exec", "-T", "-e", "DATABASE_URL", "api", "sh", "-eu", "-c", """
+        cd /tmp
+        test -s oe-snapshot/credential-key
+        mkdir -m 700 oe-missing-key
+        cp -a oe-snapshot/manifest.json oe-snapshot/database.dump oe-snapshot/objects oe-missing-key/
+        test ! -e oe-missing-key/credential-key
+        if openemployee --credential-key-file /tmp/recovered-key restore /tmp/oe-missing-key \
+            --artifact-root /tmp/oe-artifacts > /tmp/missing-key.log 2>&1; then
+            exit 1
+        fi
+        grep -q 'No such file or directory' /tmp/missing-key.log
+        test ! -e /tmp/recovered-key
+        test ! -e /tmp/oe-artifacts
+    """, recovery=True)
+    require(sql(compose, "SELECT count(*) FROM pg_class WHERE relnamespace='public'::regnamespace;",
+                "oe_restored") == "0", "Missing-key restore modified the empty target")
+    print("Verified missing-key restore rejection before writing the target.", flush=True)
     restored("restore", "/tmp/oe-snapshot", "--artifact-root", "/tmp/oe-artifacts")
     check_restored_work(before, work_snapshot(compose, "oe_restored"))
     check = sql(compose, """
@@ -551,6 +571,27 @@ def checked_images(folder, digest, reuse):
     print("Verified installed images against both trusted archives.", flush=True)
 
 
+def api_url(api, network, bridge, port):
+    """Use the installed binding, never a guessed listener on the host."""
+    require(bridge["Internal"] is True and bridge["Id"] == network["NetworkID"],
+            "Acceptance stack must be offline")
+    published = api["NetworkSettings"]["Ports"].get("8080/tcp")
+    if published:
+        require(published == [{"HostIp": "127.0.0.1", "HostPort": port}],
+                "Unexpected API port binding")
+        return "http://127.0.0.1:" + port
+    # Some Linux engines suppress published ports on internal-only bridges.
+    # Cross-check the bridge's independent endpoint inventory before login.
+    member = bridge["Containers"].get(api["Id"], {})
+    address = ipaddress.IPv4Address(network["IPAddress"])
+    require(bridge["Driver"] == "bridge" and address.is_private
+            and not (address.is_loopback or address.is_unspecified or address.is_link_local)
+            and member.get("EndpointID") == network["EndpointID"]
+            and member.get("IPv4Address", "").partition("/")[0] == str(address),
+            "Cannot identify the installed API on the internal bridge")
+    return f"http://{address}:8080"
+
+
 def exercise(folder, tmp, *, slow_storage=False):
     config = json.loads((folder / "compose.json").read_text())
     manifest = json.loads((folder / "manifest.json").read_text())
@@ -610,9 +651,8 @@ def exercise(folder, tmp, *, slow_storage=False):
             compose("exec", "-T", service, "test", "!", "-w", "/run/openemployee-pdf")
         api = json.loads(docker("inspect", compose("ps", "-q", "api")))[0]
         network, = api["NetworkSettings"]["Networks"].values()
-        require(json.loads(docker("network", "inspect", network["NetworkID"]))[0]["Internal"],
-                "Acceptance stack must be offline")
-        url = "http://" + network["IPAddress"] + ":8080"
+        bridge, = json.loads(docker("network", "inspect", network["NetworkID"]))
+        url = api_url(api, network, bridge, port)
         client = request.build_opener(request.ProxyHandler({}))
         wait_ready(client, url, timeout=900 if slow_storage else 120,
                    progress=lambda seconds: migration_progress(command, env, seconds))

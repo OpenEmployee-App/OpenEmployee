@@ -60,6 +60,7 @@ async fn unlinked_procedures_reach_the_same_call_and_can_escalate_without_a_rece
                     brief_reply_tokens: None,
                     direct_brief_replies: false,
                     guided_brief_replies: false,
+                    review_packet_findings: false,
                 }),
             },
         )

@@ -1,6 +1,6 @@
-# Official OpenEmployee build
+# Official OpenEmployee™ build
 
-Enterprise is a separate workspace. The Community workspace does not resolve or
+Enterprise is a separate workspace. The Core workspace does not resolve or
 compile it. An official installation uses this binary for the same Core
 commands, with Enterprise routes enabled by an offline entitlement.
 
@@ -82,7 +82,7 @@ and pending periods and revisions before selecting a file again. If that
 check fails, choose **Refresh license** to restore the view and reenable
 imports. If your sign-in ended, reconnect first.
 
-The Work Desk and administrator API record [license decisions](../docs/audit-coverage.md#license-administration)
+The Work Desk and administrator API record [license decisions](audit.md#license-administration)
 locally, including refused and duplicate uploads. Records contain no signed
 file, organization or license identifier, validity dates or seat counts.
 If another decision has the license locked, refresh and retry the import.
@@ -90,9 +90,8 @@ If audit storage fails, the web request cannot change the license. An
 authorized operator can still use the local CLI to recover the installation.
 Renewal does not resume paused employees or clear a restore review.
 
-The [private recovery rehearsal](../docs/offline-v15-enterprise-recovery.md)
-checks installed upgrades, expiry, renewal, local recovery and audit
-delivery with disposable packages and a test-only verifier.
+Use the [offline installation guide](../deploy/offline.md) to verify an
+installation package and rehearse recovery before upgrading.
 
 ## Production seat coverage
 
@@ -598,8 +597,8 @@ current administrator session and entitlement. Each successful inspection
 creates one local event **after** the snapshot, so a subsequent read can
 show new work for the sender. The sender does not call this route.
 
-See the [progress record](../docs/progress.md) for qualification and remaining
-Enterprise work. Use the separate commercial license for this directory.
+See the [published releases](https://github.com/OpenEmployee-App/OpenEmployee/releases)
+for distribution records. The [Enterprise license](LICENSE) applies to this directory.
 
 ### Verify delivery over loopback TLS
 

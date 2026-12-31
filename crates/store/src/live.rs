@@ -53,6 +53,8 @@ pub struct Planning {
     pub brief_reply_limit: Option<u32>,
     pub direct_brief_replies: bool,
     pub guided_brief_replies: bool,
+    pub(crate) review_packet_findings: bool,
+    pub(crate) packet_selection: Option<(Uuid, &'static str)>,
     pub content_flags: Vec<Detection>,
     pub workspace_code: bool,
     pub development: Option<crate::ProjectView>,
@@ -1335,7 +1337,9 @@ impl Store {
         let mut tools = Vec::new();
         let mut notion_connections = std::collections::BTreeSet::new();
         let mut completed_publications = Vec::new();
-        let current_grants = grants_for(&mut tx, lease.seat_id).await?;
+        let mut current_grants = grants_for(&mut tx, lease.seat_id).await?;
+        let scoped =
+            crate::swarm::restrict_grants(&mut tx, lease, &mut current_grants, ctx.now).await?;
         for grant in current_grants.iter().cloned() {
             if grant.capability == confluence::RESTORE
                 || grant.expires_at.is_some_and(|at| at <= ctx.now)
@@ -1591,6 +1595,17 @@ impl Store {
             && controls.allows_source("workspace.code")
             && model.profile.data.permits("workspace.code");
         let delivery = crate::workspace::delivery::for_plan(&mut tx, lease, &model).await?;
+        if scoped
+            && delivery.as_ref().is_some_and(|view| {
+                !tools.iter().any(|tool| {
+                    tool.grant.capability == "development.change.read"
+                        && tool.grant.connection == view.policy.connection
+                        && tool.grant.resource == view.policy.change
+                })
+            })
+        {
+            return Err(Error::Denied);
+        }
         let project = if workspace_data
             && controls.allows_source("workspace.develop")
             && model.profile.data.permits("workspace.develop")
@@ -1664,6 +1679,7 @@ impl Store {
         let brief_reply_limit = knowledge.as_ref().and_then(|k| k.brief_reply_limit);
         let direct_brief_replies = knowledge.as_ref().is_some_and(|k| k.direct_brief_replies);
         let guided_brief_replies = knowledge.as_ref().is_some_and(|k| k.guided_brief_replies);
+        let review_packet_findings = knowledge.as_ref().is_some_and(|k| k.review_packet_findings);
         let whole_quantity_records = match &knowledge {
             Some(prepared) => prepared.whole_quantity_records(&mut tx, &input).await?,
             None => Default::default(),
@@ -1710,6 +1726,8 @@ impl Store {
             brief_reply_limit,
             direct_brief_replies,
             guided_brief_replies,
+            review_packet_findings,
+            packet_selection: None,
             workspace_code,
             development: project,
             delivery,
@@ -1830,15 +1848,17 @@ impl Store {
             return Err(Error::Denied);
         }
         let connection = operation(&mut tx, &effect).await?;
+        let binding = crate::task_evidence::effect_binding(
+            &mut tx,
+            lease.task_id,
+            Some(&effect),
+            effect.digest(lease.task_id, ctx.revision, row.policy_revision),
+        )
+        .await?;
+        let source_review =
+            binding.review() && connection.operation.effect_kind() == EffectKind::Write;
         if row.revision != ctx.revision
-            || connection.bind_review(
-                crate::task_evidence::effect_digest(
-                    &mut tx,
-                    lease.task_id,
-                    effect.digest(lease.task_id, ctx.revision, row.policy_revision),
-                )
-                .await?,
-            ) != row.digest
+            || connection.bind_review(binding.digest) != row.digest
             || !ctx.role.capabilities.contains(&effect.capability)
         {
             return Err(Error::Conflict(
@@ -1959,8 +1979,11 @@ impl Store {
             &connection.provider,
             &effect.capability,
         );
+        let swarm_review = crate::swarm::check_action(&mut tx, lease, &effect, Some(id)).await?;
         for grant in &mut grants {
-            grant.require_review |= delivery_review
+            grant.require_review |= source_review
+                || swarm_review
+                || delivery_review
                 || known_egress
                 || confirm_portal
                 || (peer && connection.operation.effect_kind() == EffectKind::Write)
@@ -2280,6 +2303,15 @@ impl Store {
         .ok_or(Error::Denied)?;
         let effect = &permit.effect;
         let rules = controls(tx).await?;
+        let binding = crate::task_evidence::effect_binding(
+            tx,
+            lease.task_id,
+            Some(effect),
+            effect.digest(lease.task_id, ctx.revision, row.policy_revision),
+        )
+        .await?;
+        let source_review =
+            binding.review() && permit.connection.operation.effect_kind() == EffectKind::Write;
         if effect.capability == search::CAP
             && (!rules.allows_source("egress.web.search")
                 || !rules
@@ -2304,14 +2336,7 @@ impl Store {
                 && !rules
                     .allows_source(&format!("connection.{}", effect.target.connection.simple())))
             || operation(tx, effect).await? != permit.connection
-            || permit.connection.bind_review(
-                crate::task_evidence::effect_digest(
-                    tx,
-                    lease.task_id,
-                    effect.digest(lease.task_id, ctx.revision, row.policy_revision),
-                )
-                .await?,
-            ) != row.digest
+            || permit.connection.bind_review(binding.digest) != row.digest
             || (crate::discovery::record(tx, lease).await?.is_some()
                 && !rules.allows_source(crate::discovery::SOURCE))
         {
@@ -2362,7 +2387,9 @@ impl Store {
         if peer != permit.peer {
             return Err(Error::Denied);
         }
-        if effect.capability == search::CAP
+        if crate::swarm::check_action(tx, lease, effect, Some(permit.proposal)).await?
+            || source_review
+            || effect.capability == search::CAP
             || openemployee_domain::browser::requires_confirmation(
                 &ctx.role,
                 &permit.connection.provider,
@@ -2565,6 +2592,9 @@ impl Store {
             .bind(outcome)
             .execute(&mut *tx)
             .await?;
+        if outcome == "verified" {
+            crate::swarm::advance_receipt(&mut tx, permit.attempt).await?;
+        }
         if let Some(reason) = hold {
             let started = crate::work::hold_for_review(&mut tx, lease.task_id).await?;
             log(
@@ -2693,9 +2723,13 @@ pub(crate) async fn readback_connection(
         .fetch_optional(&mut **tx)
         .await?
         .ok_or(Error::Denied)?;
-        let base =
-            crate::task_evidence::effect_digest(tx, task, effect.digest(task, revision, policy))
-                .await?;
+        let base = crate::task_evidence::effect_digest(
+            tx,
+            task,
+            effect,
+            effect.digest(task, revision, policy),
+        )
+        .await?;
         if !rules.allows_source(&format!("connection.{}", effect.target.connection.simple()))
             || connection.bind_review(base) != expected
         {
@@ -2780,7 +2814,7 @@ impl Store {
         id: Uuid,
         audit: bool,
     ) -> Result<LivePermit, Error> {
-        use crate::jobs::lock_task;
+        use crate::jobs::lock_readback_task;
         use crate::work::current_human;
         let mut tx = self.pool.begin().await?;
         current_human(&mut tx, human).await?;
@@ -2798,7 +2832,7 @@ impl Store {
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(Error::NotFound)?;
-        let row = lock_task(&mut tx, task).await?;
+        let row = lock_readback_task(&mut tx, task).await?;
         if !can_review(&mut tx, human.id, row.team_id).await?
             || !crate::task_evidence::readable(&mut tx, task, human.id).await?
         {
@@ -2849,7 +2883,7 @@ impl Store {
         permit: LivePermit,
         evidence: Value,
     ) -> Result<(), Error> {
-        use crate::jobs::lock_task;
+        use crate::jobs::lock_readback_task;
         use crate::work::current_human;
         use openemployee_domain::integrations::Verification;
         let mut tx = self.pool.begin().await?;
@@ -2859,7 +2893,7 @@ impl Store {
             .fetch_optional(&mut *tx)
             .await?
             .ok_or(Error::NotFound)?;
-        let row = lock_task(&mut tx, task).await?;
+        let row = lock_readback_task(&mut tx, task).await?;
         if !can_review(&mut tx, human.id, row.team_id).await?
             || !crate::task_evidence::readable(&mut tx, task, human.id).await?
         {
@@ -2904,6 +2938,7 @@ impl Store {
             .await?;
         sqlx::query("UPDATE tasks SET state='queued',revision=revision+1,ready_at=clock_timestamp(),updated_at=clock_timestamp() WHERE id=$1")
             .bind(task).execute(&mut *tx).await?;
+        crate::swarm::advance_receipt(&mut tx, permit.attempt).await?;
         if permit.effect.capability == confluence::RESTORE {
             inverse::outcome(&mut tx, task, permit.attempt).await?;
         }

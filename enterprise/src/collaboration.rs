@@ -377,16 +377,19 @@ async fn open(
         } else {
             None
         };
-        let can_review = access.permission == "reviewer"
+        let readiness = s.state.readiness();
+        let can_review = readiness["review_ready"] == true
+            && access.permission == "reviewer"
             && review.as_ref().is_some_and(|r| !r.published)
             && !contributed(&mut tx, s.id, actor).await?;
-        let can_publish = admin
+        let can_publish = readiness["review_ready"] == true
+            && admin
             && matches!(access.permission.as_str(), "editor" | "publisher")
             && review.as_ref().is_some_and(ReviewStatus::ready);
         json!({"visibility":"whole_interview","workbook":workbook,
         "correctable_topics":contributions::correctable(&s.state, &access),
         "can_publish":can_publish,"can_review":can_review,"review":review,
-        "readiness":s.state.readiness(),"history":events,"invitations":invitations,"team":team})
+        "readiness":readiness,"history":events,"invitations":invitations,"team":team})
     };
     sqlx::query("INSERT INTO history(actor_id,event,detail) VALUES($1,'onboarding.collaboration_opened',$2)")
         .bind(actor).bind(json!({"session":id,"revision":s.revision})).execute(&mut *tx).await.map_err(db)?;

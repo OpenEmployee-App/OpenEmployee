@@ -1,0 +1,13 @@
+{
+  "api_version": "v1",
+  "session": {"id":"f0099507-e29e-4493-9e93-ccde300ba12c","admin":false,"name":"Morgan","company":"Seabright Logistics"},
+  "tasks":[{"id":"cc75b644-c96c-4a94-a443-fbe8918b3bc4","seat_id":"ef266899-be9b-4f5b-9d3e-b7946f756208","title":"Match the March statement","state":"waiting_approval","revision":4,"created_at":"2026-12-28T10:00:00Z","updated_at":"2026-12-29T14:00:00Z"}],
+  "reviews":[{"task_id":"cc75b644-c96c-4a94-a443-fbe8918b3bc4","seat_id":"ef266899-be9b-4f5b-9d3e-b7946f756208","title":"Match the March statement","kind":"approve","revision":4,"requested_at":"2026-12-28T10:00:00Z","due_at":null}],
+  "next_review":null,
+  "employees":[{"id":"ef266899-be9b-4f5b-9d3e-b7946f756208","name":"Lin","mode":"supervised","paused":false,"role":"accounts","disabled":false,"release_pending":false,"can_assign":true,"assignment_revision":5,"can_pause":true,"can_resume":false,"control_revision":5}],
+  "commitments":[{"id":"ed7b3465-9a93-436f-9d97-eea218122918","seat_id":"ef266899-be9b-4f5b-9d3e-b7946f756208","state":"open","outcome":"Reconcile statement","due_at":"2027-01-15T14:00:00Z","revision":1}],
+  "handoffs":[{"id":"fda3867f-e2c4-402a-a943-301dbcc330c4","title":"Confirm tracker status","status":"offered","incoming":true}],
+  "takeovers":[{"id":"9835e028-1204-4839-9ab7-38415c8a2154","task_id":"cc75b644-c96c-4a94-a443-fbe8918b3bc4","title":"Review login","state":"pending","expires_at":"2027-01-15T14:00:00Z"}],
+  "swarms":[{"id":"6d82060b-16da-403b-bc2f-351de828c221","title":"Review the pull request","owner":"Lin","revision":3,"status":"running","spent_micros":1500,"topology":"dag","active_children":1,
+    "nodes":[{"id":"check","title":"Inspect changes","state":"running","depends_on":[]},{"id":"review","title":"Review findings","state":"waiting","depends_on":["check"]}]}]
+}

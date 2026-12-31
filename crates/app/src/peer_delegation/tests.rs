@@ -546,6 +546,16 @@ async fn sending_owner_can_resume_the_same_revision_only_after_acceptance(pool: 
         c.store.handoff_review(&c.sender, id).await.unwrap()["can_resume"],
         true
     );
+    assert!(matches!(
+        c.store
+            .resume_mobile_handoff(&c.sender, Uuid::new_v4(), id)
+            .await,
+        Err(Error::MobileSessionEnded)
+    ));
+    assert_eq!(
+        c.store.handoff_review(&c.sender, id).await.unwrap()["can_resume"],
+        true
+    );
     c.store.resume_handoff(&c.sender, id).await.unwrap();
     assert!(c.store.resume_handoff(&c.sender, id).await.is_err());
     let resumed = c.store.detail(&c.sender, c.task).await.unwrap().task;

@@ -815,6 +815,7 @@ async fn worker_research_rehydrates_scoped_results_and_declines_revoked_evidence
                     brief_reply_tokens: None,
                     direct_brief_replies: false,
                     guided_brief_replies: false,
+                    review_packet_findings: false,
                 }),
             },
         )

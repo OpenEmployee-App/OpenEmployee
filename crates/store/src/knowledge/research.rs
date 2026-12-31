@@ -35,6 +35,8 @@ pub struct ResearchPolicy {
     pub direct_brief_replies: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub guided_brief_replies: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub review_packet_findings: bool,
 }
 
 impl ResearchPolicy {
@@ -44,6 +46,15 @@ impl ResearchPolicy {
 
     // Keep existing policies readable without granting a larger allowance.
     pub(super) fn reply_limit(&self) -> Result<Option<u32>, Error> {
+        if self.review_packet_findings
+            && !(self.guided_brief_replies
+                && self.direct_brief_replies
+                && self.brief_reply_tokens == Some(8192))
+        {
+            return Err(Error::Invalid(
+                "case review requires extended guided direct replies",
+            ));
+        }
         match (self.longer_brief_replies, self.brief_reply_tokens) {
             (false, None | Some(1024)) => Ok(None),
             (true, None) => Ok(Some(4096)),
@@ -470,20 +481,24 @@ pub(crate) async fn for_plan(
     } else {
         policy.search_limit()
     };
+    let automatic = required == 0
+        && reviewed.is_none()
+        && lease.input["research_brief"]["review_packet"] == true;
+    let can_review = current.searches < max && current.last_count.is_none();
     let packet = if lease.research_only()
         && policy.collections.len() == 1
-        && current.searches < max
-        && current.last_count.is_none()
+        && max > 0
+        && (can_review || (automatic && rules.is_empty()))
     {
         review_set(tx, ctx.agent, &scopes).await?
     } else {
         None
     };
-    let automatic = required == 0
-        && reviewed.is_none()
-        && lease.input["research_brief"]["review_packet"] == true;
     let mut additions = BTreeSet::new();
-    if automatic && let Some(ids) = &packet {
+    if automatic
+        && can_review
+        && let Some(ids) = &packet
+    {
         for &id in ids {
             if seen.insert(id) {
                 let hit = search::resolve(tx, ctx.agent, id).await?;
@@ -617,6 +632,13 @@ pub(crate) async fn for_plan(
         current.last_count = Some(current.chosen.len() as i32);
         save_investigation(tx, lease, ctx, &current).await?;
     }
+    // Recompute on every plan. Never infer the packet from cumulative reads
+    // or disclose that a blocked passage would have changed its coverage.
+    let packet_in_view = automatic
+        && rules.is_empty()
+        && packet.as_ref().is_some_and(|ids| {
+            ids.len() == accepted.len() && accepted.iter().all(|hit| ids.contains(&hit.citation_id))
+        });
     let review_available = !automatic
         && current.last_count.is_none()
         && packet.is_some_and(|ids| {
@@ -628,6 +650,9 @@ pub(crate) async fn for_plan(
         "review_set_available":review_available,
         "coverage":"Only selected, currently authorized collections. Missing results do not prove absence."});
     if lease.research_only() {
+        if packet_in_view {
+            knowledge["packet_in_view"] = json!(true);
+        }
         // Never reuse a failed answer or a passage label from another call.
         let issue: Option<String> = sqlx::query_scalar(
             "SELECT detail->>'brief_issue' FROM history

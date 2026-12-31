@@ -18,6 +18,7 @@ export function calculationDesk({ node, button, field, input, option, read, send
   for (const [value, label] of Object.entries({
     sum:"Sum", average:"Average", minimum:"Minimum", maximum:"Maximum", count:"Count",
     subtract:"First minus second", multiply:"Multiply", divide:"First divided by second",
+    absolute:"Absolute value (magnitude)",
     ratio:"Ratio (first ÷ second)", percent:"First as a percent of second",
     percentage_change:"Percent change (new, starting)", percentage_points:"Percentage points (first minus second)",
     greater:"First greater than second", equal:"Equal values"
@@ -38,6 +39,9 @@ export function calculationDesk({ node, button, field, input, option, read, send
   const examples = node("details", "", "calculation-examples");
   const list = node("ul");
   list.append(node("li", "How did freight in kg change from 2025 to 2026?"),
+    node("li", "What percentage of revenue was retail in 2026?"),
+    node("li", "Compare returns to deliveries as a ratio in items for 2026?"),
+    node("li", "Compare retail to revenue as a percentage in USD for FY2026?"),
     node("li", "What was the percentage change in freight in kg from 2025 to 2026?"),
     node("li", "How many percentage points did retention change from Q1 2026 to Q2 2026?"));
   examples.append(node("summary", "Example questions"), list);
@@ -52,7 +56,7 @@ export function calculationDesk({ node, button, field, input, option, read, send
     }
   };
   const manual = button("Review formula", () => run(preview), "");
-  const suggested = button("Suggest a formula", () => run(suggest));
+  const suggested = button("Ask model for formula", () => run(suggest));
   const pairHint = node("p");
   pairHint.setAttribute("role","status");
   pairHint.hidden = true;
@@ -63,8 +67,18 @@ export function calculationDesk({ node, button, field, input, option, read, send
   });
   controls.append(field("Calculation", method), field("Decimal places", places), manual, clear);
   const guide = node("details", "", "calculation-help");
-  guide.append(node("summary","Use a model for the formula"),
-    node("p","Choose a model in Answer with and enter a question in the search box. Check each row you want to send. The model proposes a formula for your review."),
+  const formulaSource = node("select");
+  formulaSource.append(option("model", "Selected model"), option("table", "Exact table only (no model call)"));
+  const sourceHint = node("p");
+  sourceHint.setAttribute("role", "status");
+  formulaSource.onchange = update;
+  const rateFormat = node("select");
+  rateFormat.append(option("as_requested", "Use the question’s units"), option("decimal", "Decimal rate (8% = 0.08)"));
+  rateFormat.onchange = update;
+  guide.append(node("summary","Suggest from selected rows"),
+    node("p","Choose a profile in Answer with and enter your question in the search box."),
+    field("Formula source", formulaSource), sourceHint,
+    field("Percentage shares and changes", rateFormat),
     pairHint, suggested);
   work.append(count, chosen, controls, guide);
   panel.append(heading, lookup, sources, work, review);
@@ -73,6 +87,7 @@ export function calculationDesk({ node, button, field, input, option, read, send
   function close() {
     panel.hidden = true;
     picks.clear(); available.clear(); context.clear();
+    rateFormat.value = "as_requested";
     query.value = "";
     lookup.open = false;
     sources.replaceChildren();
@@ -87,6 +102,11 @@ export function calculationDesk({ node, button, field, input, option, read, send
   }
   function update() {
     generation++;
+    const tableOnly = formulaSource.value === "table";
+    suggested.textContent = tableOnly ? "Calculate locally" : "Ask model for formula";
+    sourceHint.textContent = tableOnly
+      ? "Include every row and the heading from one table. No rows go to a model, even if the calculation fails."
+      : "The selected model will receive your question and the checked rows.";
     review.replaceChildren();
     chosen.replaceChildren();
     for (const [, selected] of picks) {
@@ -152,7 +172,7 @@ export function calculationDesk({ node, button, field, input, option, read, send
       const marker = passage.precedence;
       const where = (marker ? (marker.status === "governing" ? "Governing: " : "Superseded: ") : "") +
         passage.title + " / " + passage.locator;
-      line.append(node("small",where), node("p",passage.excerpt), field("Include this row for the model", box));
+      line.append(node("small",where), node("p",passage.excerpt), field("Include this row in the suggestion", box));
       if (marker?.status === "superseded") {
         line.append(button("Show governing passage", () => run(async () => {
           const page = await read("citations/" + marker.peer + "/numbers?exact=true");
@@ -212,6 +232,7 @@ export function calculationDesk({ node, button, field, input, option, read, send
     const unitOperator = {ratio:"divide", percent:"divide", percentage_points:"subtract"}[method.value];
     const binary = unitOperator || ["multiply","subtract","divide","greater","equal","percentage_change"].includes(method.value);
     if (binary && inputs.length !== 2) throw new Error("Select exactly two values in order.");
+    if (method.value === "absolute" && inputs.length !== 1) throw new Error("Select one signed value.");
     if (missingScale()) throw new Error("Choose each rate's printed scale first.");
     const steps = [];
     const args = [...picks.values()].map((item, input) => {
@@ -245,15 +266,17 @@ export function calculationDesk({ node, button, field, input, option, read, send
   }
 
   async function suggest() {
-    if (!profile.value || !question.value.trim()) throw new Error("Choose a model and enter a question in the search box.");
+    if (!profile.value || !question.value.trim()) throw new Error("Choose a profile in Answer with and enter a question in the search box.");
     if (context.size > 64) throw new Error("Select at most 64 rows.");
     const current = ++generation;
     const [model,team] = profile.value.split(":");
     const response = await send("calculations/suggest",{ request_id:crypto.randomUUID(), profile:model,
+      ...(formulaSource.value === "table" ? {local_table_only:true} : {}),
+      ...(rateFormat.value === "decimal" ? {rate_format:"decimal"} : {}),
       team:team || null, citations:[...context], question:question.value.trim(), places:precision() });
     if (!active() || current !== generation) return;
     review.replaceChildren();
-    if (response.insufficient) return "The model could not choose a formula from these rows.";
+    if (response.insufficient) return "These rows do not identify a clear formula. Check the measure, units and period, or choose the values manually.";
     display(response.review);
   }
 
@@ -319,22 +342,38 @@ export function calculationDesk({ node, button, field, input, option, read, send
     const steps = proof?.steps ?? draft.preview_steps;
     const formula = draft.specification.formula.steps;
     const relative = formula.at(-1)?.operator === "percentage_change";
+    const decimalChange = formula.at(-1)?.operator === "relative_change";
     const unit = draft.specification.output_unit;
     const points = unit === "percentage_points";
     const suffix = points ? " pp" : (relative || unit === "percent") ? "%" : "";
     const unitName = relative ? "Percentage change"
+      : decimalChange ? "Relative change (decimal rate)"
       : {ratio:"Ratio", percent:"Percentage", percentage_points:"Percentage-point difference"}[unit];
     const exactRates = points || unit === "percent";
+    // Follow the actual step reference: scaling need not immediately follow
+    // the value it uses, and a multiplier alone does not identify a unit.
+    const scaledSteps = new Set();
+    for (const [index, {operator, arguments: args}] of formula.entries()) {
+      if (!["multiply", "divide"].includes(operator) ||
+          !args.some(arg => ["hundred", "thousand", "million", "billion"].includes(arg.constant))) continue;
+      scaledSteps.add(index);
+      for (const arg of args) if (arg.step != null) scaledSteps.add(arg.step);
+    }
     const result = (step, index) => {
       if (step.type === "boolean") return step.value ? "Yes" : "No";
       if (index === -1 || index === formula.length - 1) return step.display + suffix;
-      // Do not show a rounded zero immediately before a nonzero conversion.
-      return exactRates ? unrounded(step) : step.display;
+      if (exactRates) return unrounded(step);
+      if (scaledSteps.has(index)) {
+        // Keep the usual fixed places when they already express the exact amount.
+        const scale = 10n ** BigInt(draft.specification.formula.places);
+        if (BigInt(step.numerator) * scale % BigInt(step.denominator)) return unrounded(step);
+      }
+      return step.display;
     };
     const operand = arg => arg.input != null ? draft.evidence[arg.input].number.raw
       : arg.step != null ? "Step " + (arg.step+1) : arg.constant;
     const symbols = {add:"+",subtract:"−",multiply:"×",divide:"÷",greater:">",equal:"="};
-    const labels = {sum:"Sum",average:"Average",minimum:"Lowest",maximum:"Highest",count:"Count"};
+    const labels = {sum:"Sum",average:"Average",minimum:"Lowest",maximum:"Highest",count:"Count",absolute:"Absolute value"};
     review.replaceChildren();
     review.tabIndex = -1;
     const heading = node("h3", proof ? "Confirmed result" : "Review the exact calculation");
@@ -361,7 +400,7 @@ export function calculationDesk({ node, button, field, input, option, read, send
     for (const [index, item] of draft.evidence.entries()) {
       const row = node("details"), pin = item.passage;
       // A period or multiplier may be beside the amount in the same row.
-      if ((relative || unit) && draft.evidence.length === 2) row.open = true;
+      if ((relative || decimalChange || unit) && draft.evidence.length === 2) row.open = true;
       const cell = draft.cells?.[index];
       const title = node("summary", "Value " + (index+1) + ": " + item.number.raw +
         " / " + pin.title + " / " + pin.locator +
@@ -413,8 +452,8 @@ export function calculationDesk({ node, button, field, input, option, read, send
       const equation = conversion ? args[0] + " × 100"
         : inputScale === "hundred" ? "Percent value: " + args[0] + " ÷ 100"
         : inputScale === "one" ? "Decimal fraction: " + args[0]
-        : step.operator === "percentage_change"
-        ? "(" + args[0] + " − " + args[1] + ") ÷ " + args[1] + " × 100"
+        : ["percentage_change","relative_change"].includes(step.operator)
+        ? "(" + args[0] + " − " + args[1] + ") ÷ " + args[1] + (relative ? " × 100" : "")
         : symbols[step.operator] ? args.join(" " + symbols[step.operator] + " ")
         : labels[step.operator] + " of " + args.join(", ");
       const row = node("li",equation);
@@ -423,7 +462,7 @@ export function calculationDesk({ node, button, field, input, option, read, send
       const quantityStep = index === formula.length - (points || unit === "percent" ? 2 : 1);
       const sideNames = points && quantityStep ? ["First rate", "Rate subtracted"]
         : step.operator === "divide" ? ["Numerator", "Denominator"]
-        : step.operator === "percentage_change" ? ["New amount", "Starting amount"] : null;
+        : ["percentage_change","relative_change"].includes(step.operator) ? ["New amount", "Starting amount"] : null;
       function addTrace(name, inputs) {
         if (!inputs.length) return;
         const trace = node("div", "", "calculation-trace");
@@ -451,7 +490,7 @@ export function calculationDesk({ node, button, field, input, option, read, send
         }
         row.append(trace);
       }
-      if (sideNames && quantityStep && (unit || step.arguments.some(arg => arg.step != null))) {
+      if (sideNames && quantityStep && (unit || decimalChange || step.arguments.some(arg => arg.step != null))) {
         row.classList.add("calculation-ratio");
         step.arguments.forEach((arg, position) => addTrace(sideNames[position], origins(arg)));
       } else {
@@ -459,7 +498,7 @@ export function calculationDesk({ node, button, field, input, option, read, send
       }
       list.append(row);
     });
-    review.append(list, node("small", (exactRates ? "Final result shown to " : "Shown to ") +
+    review.append(list, node("small", (exactRates || scaledSteps.size ? "Final result shown to " : "Shown to ") +
       draft.specification.formula.places + " decimal places. Each step uses the full value."));
 
     if (proof) {
@@ -467,7 +506,8 @@ export function calculationDesk({ node, button, field, input, option, read, send
       review.append(button("Use in research brief", () => run(async () => {
         const current = await read("calculations/" + draft.id);
         if (!active() || !heading.isConnected || current.digest !== proof.digest) return;
-        prepareBrief({id:draft.id, digest:proof.digest, percentage:Boolean(suffix), outputUnit:unit});
+        prepareBrief({id:draft.id, digest:proof.digest, percentage:Boolean(suffix),
+          outputUnit:decimalChange ? "ratio" : unit});
       }), ""));
       review.append(button("Download proof", () => run(async () => {
         const current = await read("calculations/" + draft.id);

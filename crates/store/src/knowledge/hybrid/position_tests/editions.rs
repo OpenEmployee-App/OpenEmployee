@@ -3,6 +3,96 @@ use crate::precedence::{Attestation, Passage};
 
 #[sqlx::test(migrator = "crate::MIGRATOR")]
 #[ignore = "requires disposable PostgreSQL"]
+async fn procedural_search_respects_withdrawn_header_and_exact_subject(pool: sqlx::PgPool) {
+    let case = Setup::new(pool).await;
+    let store = &case.store;
+    for doc in [
+        edition(
+            "TUG-17",
+            "Pilot exchange",
+            "Dock",
+            "Exchange launch P47 at the stone pier.",
+        ),
+        edition(
+            "TUG-21",
+            "Pilot exchange",
+            "Dock",
+            "This procedure is no longer in force. Exchange launch P47 at the green pier.",
+        ),
+        edition(
+            "TUG-22",
+            "Pilot exchange",
+            "Dock",
+            "Exchange launch P470 at the green pier.",
+        ),
+        edition(
+            "TUG-23",
+            "Pilot exchange",
+            "Dock",
+            "This handbook describes when a procedure is no longer in force. Exchange launch P47.",
+        ),
+    ] {
+        store
+            .publish_knowledge(&case.admin, case.collection, 0, doc)
+            .await
+            .unwrap();
+    }
+    let shadow = case.scope().await;
+    let batch = store.hybrid_index_batch(&shadow).await.unwrap();
+    case.commit(&shadow, &batch).await.unwrap();
+    store
+        .activate_search_generation(&case.admin, case.collection, case.generation, None)
+        .await
+        .unwrap();
+    let scope = store
+        .hybrid_scope(&case.admin, case.collection, None, false)
+        .await
+        .unwrap();
+    let id = |name| {
+        batch
+            .iter()
+            .find(|h| h.external_id == name)
+            .unwrap()
+            .citation_id
+    };
+    let [guide, retired, neighbor, mention] = ["TUG-17", "TUG-21", "TUG-22", "TUG-23"].map(id);
+    let order = async |ids: &[Uuid], q: &str| {
+        store
+            .order_hybrid_results(&scope, ids, q, ids.len())
+            .await
+            .unwrap()
+    };
+    let topic = "Pilot exchange P47";
+    assert_eq!(order(&[retired, guide], topic).await, [guide, retired]);
+    assert_eq!(order(&[neighbor, guide], topic).await, [guide, neighbor]);
+    assert_eq!(
+        order(&[neighbor, guide, retired], topic).await,
+        [guide, neighbor, retired]
+    );
+    for q in [
+        "Pilot exchange P47 green pier",
+        "Pilot exchange P47 prior",
+        "TUG-21",
+    ] {
+        assert_eq!(order(&[retired, guide], q).await, [retired, guide]);
+    }
+    for q in [
+        "Pilot exchange P470",
+        "P47 P470",
+        "TUG-22",
+        "P47 green pier",
+    ] {
+        assert_eq!(order(&[neighbor, guide], q).await, [neighbor, guide]);
+    }
+    assert_eq!(order(&[mention, guide], topic).await, [mention, guide]);
+    assert_eq!(
+        order(&[neighbor, retired], topic).await,
+        [neighbor, retired]
+    );
+}
+
+#[sqlx::test(migrator = "crate::MIGRATOR")]
+#[ignore = "requires disposable PostgreSQL"]
 async fn repeated_instructions_leave_space_for_a_current_disagreement(pool: sqlx::PgPool) {
     let case = Setup::new(pool).await;
     let store = &case.store;

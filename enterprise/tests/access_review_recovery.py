@@ -18,7 +18,7 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "evaluation"))
 from activity_recovery import cli, sql
-from exercise import database, empty_database
+from fixture_api import database, empty_database
 from passkeys import https
 from supervision import fixture
 from departure_recovery import Local

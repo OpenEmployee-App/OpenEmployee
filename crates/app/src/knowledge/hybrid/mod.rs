@@ -8,6 +8,7 @@ use openemployee_store::{
 use std::time::{Duration, Instant};
 
 mod opensearch;
+mod selection;
 #[cfg(all(
     test,
     not(feature = "ci-test-jobs"),
@@ -450,14 +451,31 @@ async fn rank(
     if rerank {
         let _stage = Stage::Rerank.enter();
         let docs = hits.iter().map(passage).collect::<Vec<_>>();
-        let permit = engine.reserve(ProcessingPurpose::Rerank, &ids).await?;
-        ids = engine
-            .call(
-                permit,
-                json!({"query":query,"documents":docs,"top_n":docs.len()}),
-                |body| reranked(body, &hits),
-            )
-            .await?;
+        ids = match scope.configuration.rerank_format {
+            hybrid::RerankFormat::Scores => {
+                let permit = engine.reserve(ProcessingPurpose::Rerank, &ids).await?;
+                engine
+                    .call(
+                        permit,
+                        json!({"query":query,"documents":docs,"top_n":docs.len()}),
+                        |body| reranked(body, &hits),
+                    )
+                    .await?
+            }
+            hybrid::RerankFormat::ChatChoice => {
+                let (request, offered) = selection::request(query, &docs).ok_or(Error::Invalid(
+                    "chat ranking input exceeds the context limit",
+                ))?;
+                let permit = engine
+                    .reserve(ProcessingPurpose::Rerank, &ids[..offered])
+                    .await?;
+                engine
+                    .call(permit, request, |body| {
+                        selection::order(body, &ids, offered)
+                    })
+                    .await?
+            }
+        };
     }
     // Recheck every reranked ID, then use the database's literal match and
     // the owner's current choices before cutting the response to size.

@@ -140,10 +140,23 @@ impl Specification {
             .collect())
     }
 
-    fn select(&self, rows: Vec<KnowledgeHit>) -> Result<Vec<Selected>, Error> {
+    fn select(&self, rows: Vec<KnowledgeHit>, historical: bool) -> Result<Vec<Selected>, Error> {
         let values = rows
             .into_iter()
-            .map(|p| (p.citation_id, (numbers(&p.excerpt), p)))
+            .map(|p| {
+                let mut tokens = numbers(&p.excerpt)
+                    .into_iter()
+                    .map(|n| (n.offset, n))
+                    .collect::<BTreeMap<_, _>>();
+                if !historical && p.excerpt.contains(['%', '(']) {
+                    // A complete rate can replace the bare value at the same
+                    // offset. A debit can start earlier, at its opening bracket.
+                    // Preserve old offsets only for signed receipt verification;
+                    // check_quantities rejects fragments on new work.
+                    tokens.extend(complete_numbers(&p.excerpt).map(|n| (n.offset, n)));
+                }
+                (p.citation_id, (tokens, p))
+            })
             .collect::<BTreeMap<_, _>>();
         self.inputs
             .iter()
@@ -151,8 +164,7 @@ impl Specification {
                 let (tokens, passage) =
                     values.get(&selection.citation_id).ok_or(Error::NotFound)?;
                 let number = tokens
-                    .iter()
-                    .find(|t| t.offset == selection.offset)
+                    .get(&selection.offset)
                     .ok_or(Error::Invalid("the selected value is not a source number"))?
                     .clone();
                 Ok(Selected {
@@ -209,6 +221,17 @@ async fn resolve(
     specification: Specification,
     expires_at: DateTime<Utc>,
 ) -> Result<Review, Error> {
+    resolve_spans(tx, human, id, specification, expires_at, false).await
+}
+
+async fn resolve_spans(
+    tx: &mut Tx<'_>,
+    human: &Human,
+    id: Uuid,
+    specification: Specification,
+    expires_at: DateTime<Utc>,
+    historical: bool,
+) -> Result<Review, Error> {
     let ids = specification.references()?;
     if !specification.manifests.is_empty() {
         if specification.manifests.len() > 3 {
@@ -244,7 +267,7 @@ async fn resolve(
         return Err(Error::NotFound);
     }
     let columns = columns::resolve(&specification, &rows)?;
-    let evidence = specification.select(rows)?;
+    let evidence = specification.select(rows, historical)?;
     let digest = hash(&(
         "openemployee.calculation.review.v1",
         id,
@@ -403,7 +426,23 @@ impl Store {
         if confirmation.is_some_and(|d| d != saved.proposal_digest) {
             return Err(Error::Conflict("calculation confirmation changed"));
         }
-        let review = resolve(&mut tx, human, id, saved.specification.0, saved.expires_at).await?;
+        let mut review =
+            resolve(&mut tx, human, id, saved.specification.0, saved.expires_at).await?;
+        // A receipt predating complete spaced rates may have used the bare
+        // number. Reopen only an already signed digest; never approve or
+        // hand off that old interpretation as a fresh calculation.
+        let historical = saved.approved_at.is_some() && review.digest != saved.proposal_digest;
+        if historical {
+            review = resolve_spans(
+                &mut tx,
+                human,
+                id,
+                review.specification,
+                saved.expires_at,
+                true,
+            )
+            .await?;
+        }
         if review.digest != saved.proposal_digest {
             return Err(Error::Conflict(
                 "evidence changed; review the current sources",
@@ -444,12 +483,13 @@ impl Store {
         };
         // Calculation can outlast a short-lived source grant. Check the
         // full projection again, including binding, generation and expiry.
-        let final_review = resolve(
+        let final_review = resolve_spans(
             &mut tx,
             human,
             id,
             proof.review.specification.clone(),
             saved.expires_at,
+            historical,
         )
         .await?;
         if final_review.digest != proof.review.digest {

@@ -344,3 +344,24 @@ def reviewed_file(admin, collection, doc):
 
 def publish_file(admin, collection, doc):
     return reviewed_file(admin, collection, doc)[:2]
+
+
+def publish(admin, collection, doc, expected):
+    if doc.get("format"):
+        return publish_file(admin, collection, doc)
+    body = {
+        key: doc[key] for key in ("effective_from", "effective_until") if key in doc
+    }
+    version = f"r{expected + 1}"
+    body.update(
+        external_id=doc["id"],
+        title=doc["title"],
+        source_revision=version,
+        authority=doc.get("authority", "procedure"),
+        records=[{"locator": "Main", "text": doc["text"]}],
+    )
+    result = admin.call(
+        f"collections/{collection}/documents",
+        {"document": body, "expected_revision": expected},
+    )
+    return result, version

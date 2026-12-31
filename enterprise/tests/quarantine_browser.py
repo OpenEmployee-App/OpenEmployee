@@ -20,7 +20,7 @@ from installed_recovery import Terms
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "evaluation"))
 from activity_recovery import sql
-from exercise import Api, RequestFailure, database
+from fixture_api import Api, RequestFailure, database
 from passkeys import https
 
 ROOT = Path(__file__).resolve().parents[2]

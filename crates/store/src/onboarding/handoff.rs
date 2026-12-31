@@ -143,6 +143,9 @@ async fn proposal(
     let seat = handbook::owner(tx, sender, seat_id).await?;
     let mut book = locked(tx, sender, id).await?;
     if !complete(&book.state) {
+        if let Some(draft) = &book.state.draft {
+            draft.check_handbook_topics()?;
+        }
         return Err(Error::Conflict(
             "complete practice and resolve the open questions before sharing",
         ));
@@ -180,7 +183,7 @@ async fn proposal(
     .fetch_optional(&mut **tx)
     .await?
     .ok_or(Error::Denied)?;
-    let entries = handbook::proposed_entries(draft);
+    let entries = handbook::proposed_entries(draft)?;
     handbook::validate(&entries)?;
     // Serialize changes to the enrolled sources with acceptance. Verify the
     // recipient's upstream proof later, in their own signed-in context.
@@ -270,7 +273,7 @@ impl Store {
         .await?;
         let response = json!({"revision":book.revision,"role_digest":digest,
             "practice_complete":complete(&book.state),"owners":owners,"seats":seats,
-            "entries":handbook::proposed_entries(draft),"pending":pending.as_ref().map(Offer::pending)});
+            "entries":handbook::proposed_entries(draft)?,"pending":pending.as_ref().map(Offer::pending)});
         tx.commit().await?;
         Ok(response)
     }
